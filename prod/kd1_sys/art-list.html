@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Art list · Investigate Studio</title>
+  <link rel="stylesheet" href="/fonts.css" />
+  <link rel="stylesheet" href="/office.css?v=7" />
+  <link rel="stylesheet" href="/app.css?v=7" />
+  <style>
+    html, body { overflow: auto; height: auto; }
+    .al { max-width: 920px; margin: 0 auto; padding: 1rem 1.2rem 3rem; }
+    .al h1 { font-family: var(--type); font-weight: 400; font-size: 1.6rem; margin: 0.4rem 0 0.2rem; }
+    .al h2 { font-family: var(--type); font-weight: 400; font-size: 1.05rem; margin: 1.4rem 0 0.5rem; color: var(--amber); }
+    .al p { color: var(--dim); line-height: 1.5; margin: 0.3rem 0; }
+    .al-top { display: flex; gap: 0.5rem; align-items: center; }
+    .al-top a { text-decoration: none; }
+    .al-count { color: var(--ink) !important; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.72rem; }
+    th, td { text-align: left; padding: 0.4rem 0.45rem; border-bottom: 1px solid #2a2030; vertical-align: middle; }
+    th { color: var(--dim); font-weight: 400; letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.6rem; }
+    td code { color: var(--ink); word-break: break-all; }
+    .st { display: inline-block; min-width: 3.2rem; text-align: center; padding: 0.1rem 0.35rem; border: 1px dashed rgba(224,160,64,0.5); color: var(--amber); }
+    .st.yes { border-style: solid; border-color: #4a7a5a; color: #8fcf9f; }
+    .opt { color: var(--dim); font-size: 0.62rem; }
+    .thumb { width: 48px; height: 36px; display: block; border: 1px dashed rgba(224,160,64,0.35); }
+    .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .note { color: var(--dim); }
+  </style>
+</head>
+<body>
+  <main class="al">
+    <div class="al-top">
+      <a class="btn-ghost" href="/">← back to the case</a>
+      <select class="btn-ghost" id="deckPick" aria-label="deck"></select>
+    </div>
+    <h1 id="alTitle">Art list</h1>
+    <p>Every image this case can use. Put each file in the deck folder at the path shown. PNG, JPG or WebP all work. Draw at the size shown, or exactly 2× for crisp art. Images fit inside the box without stretching.</p>
+    <p class="al-count" id="alCount">loading…</p>
+    <p id="alRoot"></p>
+    <div id="alBody"></div>
+  </main>
+  <script src="/parser.js?v=7"></script>
+  <script src="/art.js?v=7"></script>
+  <script>
+  (async () => {
+    const $ = (id) => document.getElementById(id);
+    const HEAD = {
+      cover: "Case cover", room: "Rooms", object: "Room objects (PNG cutouts)", portrait: "Character portraits",
+      "portrait-mood": "Mood portraits (optional)", profile: "Profile icons (optional)",
+      evidence: "Evidence icons", scene: "Scene backgrounds (optional)",
+    };
+    const q = new URLSearchParams(location.search);
+    const decks = ((await (await fetch("/api/decks")).json()).decks) || [];
+    const id = q.get("d") || (decks[0] && decks[0].id) || "";
+    decks.forEach((d) => {
+      const o = document.createElement("option");
+      o.value = d.id; o.textContent = d.name || d.id; o.selected = d.id === id;
+      $("deckPick").appendChild(o);
+    });
+    $("deckPick").addEventListener("change", (e) => { location.search = "?d=" + encodeURIComponent(e.target.value); });
+    const doc = await (await fetch("/api/deck?id=" + encodeURIComponent(id))).json();
+    if (!doc.ok) { $("alCount").textContent = "No such deck."; return; }
+    const packages = (doc.packages || []).map((p) => {
+      const pack = SMHParser.parsePackage(
+        "---\n" + Object.entries(p.header || {}).map(([k, v]) => k + ": " + JSON.stringify(v)).join("\n") + "\n---\n\n" + (p.body || ""),
+        { slug: p.slug, rel: p.rel, files: p.files || [], title: p.title });
+      pack.rel = p.rel || pack.rel;
+      return pack;
+    });
+    const list = SMHArt.artList(SMHParser.indexDeck(packages), doc.images || {}, { deckId: id });
+    const c = list.counts;
+    $("alTitle").textContent = "Art list · " + (doc.name || id);
+    $("alCount").textContent = "Needed: " + c.requiredHave + " of " + c.required + " done · optional extras: " + c.optionalHave + " of " + c.optional + " done";
+    $("alRoot").textContent = "Paths are inside the deck folder (store/decks.yaml → " + id + "). Go back to the title and open the case again to see new art.";
+    const body = $("alBody");
+    Object.keys(HEAD).forEach((slot) => {
+      const rows = list.rows.filter((r) => r.slot === slot);
+      if (!rows.length) return;
+      const h = document.createElement("h2"); h.textContent = HEAD[slot]; body.appendChild(h);
+      const t = document.createElement("table");
+      t.innerHTML = "<thead><tr><th></th><th>Done</th><th>What</th><th>Size</th><th>File</th><th>Notes</th></tr></thead>";
+      const tb = document.createElement("tbody");
+      rows.forEach((r) => {
+        const tr = document.createElement("tr");
+        const cell = (node) => { const td = document.createElement("td"); if (node) td.appendChild(node); tr.appendChild(td); return td; };
+        const th = document.createElement("span"); th.className = "thumb";
+        if (r.exists) {
+          const img = document.createElement("img");
+          img.src = "/api/file?d=" + encodeURIComponent(id) + "&p=" + encodeURIComponent(r.found) + "&v=" + encodeURIComponent((doc.images || {})[r.found] || "");
+          img.alt = ""; th.appendChild(img);
+        }
+        cell(th);
+        const st = document.createElement("span"); st.className = "st" + (r.exists ? " yes" : ""); st.textContent = r.exists ? "yes" : "to draw"; cell(st);
+        const what = cell(document.createTextNode(r.title));
+        if (!r.required) { const o = document.createElement("div"); o.className = "opt"; o.textContent = "optional"; what.appendChild(o); }
+        cell(document.createTextNode(r.w + "×" + r.h));
+        const code = document.createElement("code"); code.textContent = r.exists && r.found.toLowerCase() !== r.path.toLowerCase() ? r.found : r.path; cell(code);
+        const n = cell(document.createTextNode(r.note)); n.className = "note";
+        tb.appendChild(tr);
+      });
+      t.appendChild(tb); body.appendChild(t);
+    });
+  })();
+  </script>
+</body>
+</html>

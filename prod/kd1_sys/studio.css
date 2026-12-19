@@ -1,0 +1,731 @@
+/* SMH Investigate Studio · studio layout after Lilah's mockups (Look A archival paper / Look D slate & brass).
+   Whole rom wears this fixed look; theme.js picks light (A) or dark (D) from the OS skin's scheme.
+   Only the top title-bar strip (.kd-bar[data-skin]) takes the OS skin's caption tokens (--dex-cap-*).
+   Build mode fills the window at real size: builder.js layout() sizes the map (--kd-*) and the
+   room dock takes the rest, so there are no dead bands. "body:not(#kd-x)" lifts rules over older sheets. */
+
+/* —— mockup tokens not already in themes.css —— */
+:root[data-kd-theme="light"] {
+  --t-line: #c4b59b;
+  --t-line-strong: #8f7e62;
+  --t-stage-bg: radial-gradient(rgba(90, 74, 56, 0.18) 1px, transparent 1.2px) 0 0 / 14px 14px, #d6c9ad;
+  --t-top-bg: linear-gradient(#efe7d5, #e6dcc5);
+  --t-sub-bg: #ebe2cf;
+  --t-insp-bg: #f5efe2;
+  --t-insp-shadow: inset 6px 0 0 #e6dcc5;
+  --t-bot-bg: #ebe2cf;
+  --t-h-ink: #7e222b;
+  --t-seg-bg: #fffdf8;
+  --t-seg-ink: #1f1915;
+  --t-seg-rule: #5a4a38;
+  --t-seg-on-bg: #1f1915;
+  --t-seg-on-ink: #fffdf8;
+  --t-tool-on-bg: #1f1915;
+  --t-tool-on-ink: #fffdf8;
+  --t-hs-rule: #f5efe2;
+  --t-hs-fill: rgba(245, 239, 226, 0.12);
+  --t-sel: #f6c453;
+  --t-sel-fill: rgba(246, 196, 83, 0.16);
+  --t-sel-glow: rgba(246, 196, 83, 0.45);
+  --t-htag-bg: #f5efe2;
+  --t-htag-ink: #1f1915;
+  --t-htag-rule: #1f1915;
+  --t-htag-shadow: 2px 2px 0 rgba(0, 0, 0, 0.55);
+  --t-htag-sel-bg: #7e222b;
+  --t-htag-sel-ink: #fffdf8;
+  --t-htag-sel-rule: #f6c453;
+  --t-handle-bg: #fffdf8;
+  --t-handle-rule: #7e222b;
+  --t-room-rule: #5a4a38;
+  --t-room-on: #7e222b;
+  --t-room-on-shadow: 0 0 0 2px #f5efe2, 0 0 0 4px #7e222b;
+  --t-add-ink: #3d2a08;
+  --t-add-bg: #f5efe2;
+  --t-ok-ink: #1f4f25;
+  --t-frame: 0 0 0 7px #fffdf8, 0 0 0 8.5px #5a4a38, 5px 8px 0 8.5px rgba(31, 25, 21, 0.25);
+  --t-pt-edge: 0 0 0 1.5px #fffdf8;
+}
+:root[data-kd-theme="dark"] {
+  --t-line: #425066;
+  --t-line-strong: #6c7e99;
+  --t-stage-bg: #12161d;
+  --t-top-bg: #1d2430;
+  --t-sub-bg: #161b22;
+  --t-insp-bg: #1d2430;
+  --t-insp-shadow: -8px 0 20px rgba(0, 0, 0, 0.35);
+  --t-bot-bg: #1d2430;
+  --t-h-ink: #eab308;
+  --t-seg-bg: #10151e;
+  --t-seg-ink: #e7ecf4;
+  --t-seg-rule: #8ea0bc;
+  --t-seg-on-bg: #eab308;
+  --t-seg-on-ink: #111827;
+  --t-tool-on-bg: #eab308;
+  --t-tool-on-ink: #111827;
+  --t-hs-rule: #a9bedf;
+  --t-hs-fill: rgba(169, 190, 223, 0.12);
+  --t-sel: #eab308;
+  --t-sel-fill: rgba(234, 179, 8, 0.14);
+  --t-sel-glow: rgba(234, 179, 8, 0.55);
+  --t-htag-bg: #0b0f16;
+  --t-htag-ink: #f5f2e9;
+  --t-htag-rule: #a9bedf;
+  --t-htag-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+  --t-htag-sel-bg: #eab308;
+  --t-htag-sel-ink: #111827;
+  --t-htag-sel-rule: #fde68a;
+  --t-handle-bg: #eab308;
+  --t-handle-rule: #111827;
+  --t-room-rule: #6c7e99;
+  --t-room-on: #eab308;
+  --t-room-on-shadow: 0 0 0 2px #1d2430, 0 0 0 4px #eab308;
+  --t-add-ink: #eab308;
+  --t-add-bg: #151b25;
+  --t-ok-ink: #86efac;
+  --t-frame: 0 0 0 1.5px #8ea0bc, 0 0 0 5px #1d2430, 0 0 0 6.5px #425066;
+  --t-pt-edge: 0 0 0 1.5px #111827;
+}
+
+/* —— page: title strip on top, the rom fills the rest —— */
+:root[data-kd-theme] body:not(#kd-x) { display: flex; flex-direction: column; height: 100vh; }
+:root[data-kd-theme] body:not(#kd-x) #fit { flex: 1 1 auto; height: auto; min-height: 0; }
+
+/* —— title strip (Lilah's own bar when no skin answers) —— */
+:root[data-kd-theme] body:not(#kd-x) .kd-bar {
+  flex: none;
+  height: 48px;
+  min-height: 48px;
+  padding: 0 10px 0 14px;
+  gap: 12px;
+  background: var(--t-top-bg);
+  border-bottom: 1.5px solid var(--t-line-strong);
+  color: var(--t-ink);
+  font-family: var(--t-font-ui);
+}
+:root[data-kd-theme] body:not(#kd-x) .kd-logo { display: inline-flex; align-items: center; gap: 10px; color: var(--t-dim); font-size: 13px; }
+:root[data-kd-theme] body:not(#kd-x) .kd-logo strong { color: var(--t-bar-accent); font-family: var(--t-font-head); font-size: 19px; font-weight: 900; letter-spacing: 0.12em; text-shadow: none; }
+:root[data-kd-theme] body:not(#kd-x) .kd-logo-sub { font-family: var(--t-font-ui); font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--t-dim); }
+.kd-mark { position: relative; flex: none; width: 24px; height: 24px; box-sizing: border-box; }
+:root[data-kd-theme="light"] .kd-mark { border: 2px solid #7e222b; border-radius: 2px; background: #f5efe2; }
+:root[data-kd-theme="light"] .kd-mark::before { content: ""; position: absolute; left: 3px; top: 3px; width: 10px; height: 10px; border: 2px solid #7e222b; border-radius: 50%; }
+:root[data-kd-theme="light"] .kd-mark::after { content: ""; position: absolute; left: 14px; top: 15px; width: 7px; height: 2.5px; background: #7e222b; transform: rotate(45deg); transform-origin: left center; }
+:root[data-kd-theme="dark"] .kd-mark { background: #eab308; clip-path: polygon(25% 3%, 75% 3%, 100% 50%, 75% 97%, 25% 97%, 0 50%); }
+:root[data-kd-theme="dark"] .kd-mark::before { content: ""; position: absolute; left: 6px; top: 6px; width: 9px; height: 9px; border: 2.5px solid #111827; border-radius: 50%; }
+:root[data-kd-theme="dark"] .kd-mark::after { content: ""; position: absolute; left: 15px; top: 16px; width: 6px; height: 3px; background: #111827; transform: rotate(45deg); transform-origin: left center; }
+
+/* OS skin strip: the current skin's caption tokens (theme.js copies them onto .kd-bar[data-skin]) */
+:root[data-kd-theme] body:not(#kd-x) .kd-bar[data-skin] {
+  height: max(42px, var(--dex-cap-h, 42px));
+  min-height: max(42px, var(--dex-cap-h, 42px));
+  background: var(--dex-cap-bg);
+  color: var(--dex-cap-ink);
+  border-bottom: 1px solid var(--dex-cap-rule, transparent);
+  font-family: var(--dex-font-display, var(--dex-font, var(--t-font-ui)));
+}
+:root[data-kd-theme] body:not(#kd-x) .kd-bar[data-skin] .kd-logo,
+:root[data-kd-theme] body:not(#kd-x) .kd-bar[data-skin] .kd-logo-sub { color: var(--dex-cap-ink); opacity: 1; }
+:root[data-kd-theme] body:not(#kd-x) .kd-bar[data-skin] .kd-logo strong { color: var(--dex-cap-ink); font-family: var(--dex-font-display, var(--dex-font, var(--t-font-head))); font-size: 15px; font-weight: 700; letter-spacing: 0.1em; }
+:root[data-kd-theme] body:not(#kd-x) .kd-bar[data-skin] .kd-logo-sub { opacity: 0.85; }
+:root[data-kd-theme] body:not(#kd-x) .kd-bar[data-skin] .kd-mark { background: transparent; border: 2px solid currentColor; border-radius: 3px; clip-path: none; color: var(--dex-cap-ink); }
+:root[data-kd-theme] body:not(#kd-x) .kd-bar[data-skin] .kd-mark::before { border-color: currentColor; left: 3px; top: 3px; width: 10px; height: 10px; border-width: 2px; }
+:root[data-kd-theme] body:not(#kd-x) .kd-bar[data-skin] .kd-mark::after { background: currentColor; left: 14px; top: 15px; }
+
+/* the one Play Test button: Lilah's primary on any strip, with its own edge so it reads on every skin */
+.kd-playtest { position: relative; display: inline-flex; align-items: stretch; flex: none; }
+:root[data-kd-theme] body:not(#kd-x) :is(.kd-pt-main, .kd-pt-more) {
+  appearance: none;
+  margin: 0;
+  height: 36px;
+  background: var(--t-primary-bg);
+  color: var(--t-primary-ink);
+  border: 1.5px solid var(--t-primary-rule);
+  font-family: var(--t-font-head);
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  box-shadow: var(--t-pt-edge);
+}
+:root[data-kd-theme] body:not(#kd-x) .kd-pt-main { padding: 0 18px; border-radius: var(--t-ctl-radius) 0 0 var(--t-ctl-radius); white-space: nowrap; }
+:root[data-kd-theme] body:not(#kd-x) .kd-pt-more { width: 32px; padding: 0; border-left-width: 0; border-radius: 0 var(--t-ctl-radius) var(--t-ctl-radius) 0; font-size: 14px; }
+:root[data-kd-theme] body:not(#kd-x) :is(.kd-pt-main, .kd-pt-more):is(:hover, :focus-visible) { background: var(--t-primary-hover-bg); }
+:root[data-kd-theme] body:not(#kd-x) :is(.kd-pt-main, .kd-pt-more):focus-visible { outline: 2px solid var(--t-focus); outline-offset: 2px; }
+:root[data-kd-theme] body:not(#kd-x) .kd-pt-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 80;
+  min-width: 240px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  background: var(--t-panel);
+  border: 1.5px solid var(--t-line-strong);
+  border-radius: var(--t-ctl-radius);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+:root[data-kd-theme] body:not(#kd-x) .kd-pt-menu[hidden] { display: none; }
+:root[data-kd-theme] body:not(#kd-x) .kd-pt-menu button {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px 12px;
+  text-align: left;
+  background: transparent;
+  color: var(--t-ink);
+  border: 0;
+  border-radius: var(--t-ctl-radius);
+  font-family: var(--t-font-ui);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+:root[data-kd-theme] body:not(#kd-x) .kd-pt-menu button small { font-size: 12px; font-weight: 500; color: var(--t-dim); }
+:root[data-kd-theme] body:not(#kd-x) .kd-pt-menu button:is(:hover, :focus-visible) { background: var(--t-row-sel-bg); color: var(--t-row-sel-ink); outline: none; }
+
+/* —— build mode grid: second bar / map + inspector / room dock —— */
+#artboard.is-studio { width: 100%; height: 100%; transform: none !important; }
+.screen-play.is-building {
+  display: grid;
+  grid-template-columns: var(--kd-stage-col, 66%) minmax(0, 1fr);
+  grid-template-rows: auto var(--kd-main-h, minmax(0, 1fr)) minmax(0, 1fr);
+  grid-template-areas: "sub sub" "stage side" "dock dock";
+}
+.kd-stagecol, .kd-viewport { display: contents; }
+.screen-play.is-building > .play-bar { display: none !important; }
+
+:root[data-kd-theme] body:not(#kd-x) .build-sub {
+  grid-area: sub;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 38px;
+  padding: 0 14px;
+  background: var(--t-sub-bg);
+  border-bottom: 1.5px solid var(--t-line-strong);
+  color: var(--t-ink);
+  font-family: var(--t-font-ui);
+  min-width: 0;
+}
+:root[data-kd-theme] body:not(#kd-x) .build-sub .bsub-back { height: 28px; padding: 0 12px; font-size: 13px; font-weight: 700; font-family: var(--t-font-head); }
+:root[data-kd-theme] body:not(#kd-x) .build-sub .kd-case {
+  font-family: var(--t-font-note);
+  font-size: 16px;
+  font-style: italic;
+  color: var(--t-dim);
+  padding-left: 14px;
+  border-left: 1.5px solid var(--t-line-strong);
+  max-width: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root[data-kd-theme] body:not(#kd-x) .build-sub .kd-case::before { content: none; }
+:root[data-kd-theme] body:not(#kd-x) .build-sub .kd-case b { font-style: normal; font-weight: 700; color: var(--t-ink); }
+:root[data-kd-theme="dark"] body:not(#kd-x) .build-sub .kd-case { font-style: normal; font-size: 14px; }
+
+/* map column */
+:root[data-kd-theme] body:not(#kd-x) .screen-play.is-building .kd-stagecol {
+  grid-area: stage;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px 6px;
+  min-width: 0;
+  min-height: 0;
+  background: var(--t-stage-bg);
+}
+:root[data-kd-theme] body:not(#kd-x) .build-tools { display: flex; align-items: center; gap: 8px; height: 34px; flex: none; min-width: 0; }
+:root[data-kd-theme] body:not(#kd-x) .bt-tool {
+  appearance: none;
+  height: 34px;
+  padding: 0 15px;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  background: var(--t-btn-bg);
+  color: var(--t-btn-ink);
+  border: 1.5px solid var(--t-btn-rule);
+  border-radius: var(--t-ctl-radius);
+  font-family: var(--t-font-head);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+}
+:root[data-kd-theme="dark"] body:not(#kd-x) .bt-tool { font-size: 13px; }
+:root[data-kd-theme] body:not(#kd-x) .bt-tool:is(:hover, :focus-visible):not(:disabled) { background: var(--t-btn-hover-bg); color: var(--t-btn-hover-ink); }
+:root[data-kd-theme] body:not(#kd-x) .bt-tool:focus-visible { outline: 2px solid var(--t-focus); outline-offset: 2px; }
+:root[data-kd-theme] body:not(#kd-x) .bt-tool.is-on { background: var(--t-tool-on-bg); color: var(--t-tool-on-ink); border-color: var(--t-tool-on-bg); }
+:root[data-kd-theme] body:not(#kd-x) .bt-tool:disabled { background: var(--t-disabled-bg); color: var(--t-disabled-ink); border-style: dashed; cursor: default; }
+.bt-sep { width: 1.5px; height: 22px; margin: 0 4px; background: var(--t-line-strong, #8f7e62); flex: none; }
+
+:root[data-kd-theme] body:not(#kd-x) .screen-play.is-building .kd-viewport {
+  display: block;
+  position: relative;
+  flex: none;
+  width: var(--kd-vp-w, 960px);
+  height: var(--kd-vp-h, 540px);
+  margin: 9px;
+  overflow: hidden;
+  background: #000;
+  box-shadow: var(--t-frame);
+}
+:root[data-kd-theme] body:not(#kd-x) .screen-play.is-building .kd-viewport > .play-stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 960px;
+  height: 540px;
+  transform: scale(var(--kd-s, 1));
+  transform-origin: 0 0;
+  box-shadow: none;
+}
+:root[data-kd-theme] body:not(#kd-x) .build-hint {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 22px;
+  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-family: var(--t-font-ui);
+  font-size: 12.5px;
+  color: var(--t-dim);
+}
+.bh-keys { display: inline-flex; gap: 18px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+:root[data-kd-theme] body:not(#kd-x) .bh-k b { font-family: var(--t-font-mono); font-weight: 700; color: var(--t-ink); }
+:root[data-kd-theme="dark"] body:not(#kd-x) .bh-k b { color: #fde68a; }
+.bh-loose { margin-left: auto; }
+:root[data-kd-theme] body:not(#kd-x) .bh-loose { color: var(--t-accent-2); font-weight: 600; }
+.bh-loose:empty + .bh-sel { margin-left: auto; }
+:root[data-kd-theme] body:not(#kd-x) .bh-sel { font-family: var(--t-font-mono); font-size: 12px; color: var(--t-ink); }
+:root[data-kd-theme] body:not(#kd-x) .build-hint .bb-status { flex: none; font-family: var(--t-font-mono); font-size: 12px; color: var(--t-ok-ink); text-align: right; }
+:root[data-kd-theme] body:not(#kd-x) .build-hint .bb-status.is-bad { color: var(--t-danger-ink); }
+
+/* zones on the map, Lilah's tags (sizes stay readable whatever the map's scale) */
+:root[data-kd-theme] body:not(#kd-x) .is-building .bspot.kind-zone { border: calc(2px / var(--kd-s, 1)) dashed var(--t-hs-rule); background: var(--t-hs-fill); }
+:root[data-kd-theme] body:not(#kd-x) .is-building .bspot.kind-zone.has-quad { border-color: transparent; background: none; }
+:root[data-kd-theme] body:not(#kd-x) .is-building .bspot.is-sel { border: calc(3px / var(--kd-s, 1)) solid var(--t-sel); background: var(--t-sel-fill); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.85), 0 0 22px var(--t-sel-glow); }
+:root[data-kd-theme] body:not(#kd-x) .is-building .bspot.is-sel.has-quad { border-color: transparent; background: none; box-shadow: none; }
+:root[data-kd-theme] body:not(#kd-x) .is-building .bspot-name {
+  top: auto;
+  bottom: calc(100% + 2px);
+  left: -2px;
+  height: max(20px, calc(22px / var(--kd-s, 1)));
+  line-height: max(17px, calc(19px / var(--kd-s, 1)));
+  padding: 0 calc(8px / var(--kd-s, 1));
+  font-family: var(--t-font-ui);
+  font-size: max(12px, calc(12.5px / var(--kd-s, 1)));
+  font-weight: 700;
+  color: var(--t-htag-ink);
+  background: var(--t-htag-bg);
+  border: calc(1.5px / var(--kd-s, 1)) solid var(--t-htag-rule);
+  border-radius: 2px;
+  box-shadow: var(--t-htag-shadow);
+  box-sizing: border-box;
+}
+:root[data-kd-theme] body:not(#kd-x) .is-building .bspot.is-sel .bspot-name { color: var(--t-htag-sel-ink); background: var(--t-htag-sel-bg); border-color: var(--t-htag-sel-rule); }
+:root[data-kd-theme] body:not(#kd-x) .is-building .bh { width: calc(13px / var(--kd-s, 1)); height: calc(13px / var(--kd-s, 1)); margin: calc(-6.5px / var(--kd-s, 1)) 0 0 calc(-6.5px / var(--kd-s, 1)); background: var(--t-handle-bg); border: calc(2px / var(--kd-s, 1)) solid var(--t-handle-rule); }
+
+/* inspector */
+:root[data-kd-theme] body:not(#kd-x) .screen-play.is-building .build-side {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  padding: 12px 16px 12px;
+  background: var(--t-insp-bg);
+  border-left: 1.5px solid var(--t-line-strong);
+  box-shadow: var(--t-insp-shadow);
+  font-size: 14px;
+}
+:root[data-kd-theme] body:not(#kd-x) .build-side .bs-zones { flex: none; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bz-head { display: flex; align-items: center; justify-content: space-between; height: 28px; margin: 0; padding: 0 0 4px; border-bottom: 1.5px solid var(--t-ink); }
+:root[data-kd-theme="dark"] body:not(#kd-x) .build-side .bz-head { border-bottom: 0; padding: 0; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bz-t { font-family: var(--t-font-head); font-size: 16px; font-weight: 800; letter-spacing: 0.14em; color: var(--t-h-ink); }
+:root[data-kd-theme="dark"] body:not(#kd-x) .build-side .bz-t { font-size: 14px; letter-spacing: 0.12em; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bz-c { font-family: var(--t-font-mono); font-size: 12px; font-weight: 600; color: var(--t-dim); }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bz-list {
+  display: block;
+  max-height: calc(29px * 5 + 3px);
+  overflow-y: auto;
+  padding: 0;
+  gap: 0;
+  background: var(--t-list-bg);
+  border: 1.5px solid var(--t-line-strong);
+  border-radius: var(--t-ctl-radius);
+}
+:root[data-kd-theme] body:not(#kd-x) .build-side .bz-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 29px;
+  min-height: 29px;
+  padding: 0 10px;
+  background: var(--t-list-bg);
+  color: var(--t-ink);
+  border: 0;
+  border-bottom: 1px solid var(--t-line);
+  border-radius: 0;
+  box-shadow: none;
+  font-family: var(--t-font-ui);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+:root[data-kd-theme] body:not(#kd-x) .build-side .bz-row:last-child { border-bottom: 0; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bz-row:hover:not(.is-sel) { background: var(--t-panel); }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bz-row.is-sel { background: var(--t-row-sel-bg); color: var(--t-row-sel-ink); box-shadow: none; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bz-row.is-sel::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--t-row-bar); }
+:root[data-kd-theme="dark"] body:not(#kd-x) .build-side .bz-row.is-sel { box-shadow: inset 0 0 0 1.5px #eab308; }
+:root[data-kd-theme="dark"] body:not(#kd-x) .build-side .bz-row.is-sel::before { content: none; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bz-n { min-width: 26px; height: 18px; display: inline-flex; align-items: center; justify-content: center; padding: 0; font-family: var(--t-font-mono); font-size: 12px; font-weight: 700; border-radius: 2px; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bz-nm { font-weight: 600; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bz-ty { margin-left: auto; font-family: var(--t-font-mono); font-size: 12px; font-weight: 500; text-transform: lowercase; color: var(--t-dim); }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bz-row.is-sel .bz-ty { color: var(--t-row-sel-ink); }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bz-badge { font-size: 12px; padding: 1px 6px; }
+.build-side .bz-badge + .bz-ty, .build-side .bz-nm + .bz-ty { margin-left: auto; }
+.build-side .bz-nm + .bz-badge { margin-left: auto; }
+.build-side .bz-badge + .bz-ty { margin-left: 0; }
+
+:root[data-kd-theme] body:not(#kd-x) .build-side .build-card {
+  position: static;
+  width: auto;
+  max-height: none;
+  z-index: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 0 4px 0 0;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  border-top: 0;
+  box-shadow: none;
+  font-size: 14px;
+}
+.build-side .build-card > * { flex: none; margin: 0; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-editing { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+:root[data-kd-theme] body:not(#kd-x) .build-side :is(.bc-editing, #bBgPanel > .bc-head) .bc-kind {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--t-font-head);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--t-dim);
+}
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-editing .bc-kind::after { content: ""; flex: 1; border-top: 1.5px solid var(--t-line-strong); }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-editing .bc-kind b { font-family: var(--t-font-mono); color: var(--t-ink); }
+:root[data-kd-theme="dark"] body:not(#kd-x) .build-side .bc-editing .bc-kind b { color: #eab308; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-x { width: 26px; height: 26px; padding: 0; font-size: 16px; line-height: 1; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-row { display: flex; flex-direction: column; gap: 4px; margin: 0; min-width: 0; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-label {
+  font-family: var(--t-font-label);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--t-label);
+  margin: 0;
+}
+:root[data-kd-theme="dark"] body:not(#kd-x) .build-side .bc-label { font-size: 12px; letter-spacing: 0.09em; }
+:root[data-kd-theme] body:not(#kd-x) .build-side :is(input.bc-input, select.bc-input) { height: 38px; padding: 0 12px; font-size: 15px; font-weight: 500; width: 100%; box-sizing: border-box; }
+:root[data-kd-theme="dark"] body:not(#kd-x) .build-side :is(input.bc-input, select.bc-input) { font-size: 14.5px; }
+:root[data-kd-theme] body:not(#kd-x) .build-side textarea.bc-input { min-height: 88px; padding: 8px 12px; font-size: 15px; line-height: 22px; resize: vertical; width: 100%; box-sizing: border-box; }
+:root[data-kd-theme="light"] body:not(#kd-x) .build-side textarea.bc-input {
+  font-family: var(--t-font-note);
+  font-size: 16.5px;
+  font-style: italic;
+  background-image: repeating-linear-gradient(transparent 0 21px, rgba(126, 34, 43, 0.28) 21px 22px);
+  background-position: 0 7px;
+  background-attachment: local;
+}
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-num { height: 32px; font-size: 14px; padding: 0 8px; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-note { font-size: 12.5px; line-height: 1.4; color: var(--t-dim); margin: 0; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-empty { font-size: 14px; line-height: 1.5; margin: 6px 0; }
+
+/* Action Type: four buttons, a quiet sub-choice under the two that hold two actions */
+:root[data-kd-theme] body:not(#kd-x) .bc-seg {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1.5px solid var(--t-seg-rule);
+  border-radius: var(--t-ctl-radius);
+  overflow: hidden;
+  background: var(--t-seg-bg);
+}
+:root[data-kd-theme] body:not(#kd-x) .bc-seg-btn {
+  appearance: none;
+  margin: 0;
+  height: 36px;
+  padding: 0 6px;
+  background: var(--t-seg-bg);
+  color: var(--t-seg-ink);
+  border: 0;
+  border-left: 1.5px solid var(--t-seg-rule);
+  border-radius: 0;
+  font-family: var(--t-font-ui);
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+:root[data-kd-theme] body:not(#kd-x) .bc-seg-btn:first-child { border-left: 0; }
+:root[data-kd-theme] body:not(#kd-x) .bc-seg-btn:hover:not(.is-on) { background: var(--t-row-sel-bg); color: var(--t-row-sel-ink); }
+:root[data-kd-theme] body:not(#kd-x) .bc-seg-btn:focus-visible { outline: 2px solid var(--t-focus); outline-offset: -3px; }
+:root[data-kd-theme] body:not(#kd-x) .bc-seg-btn.is-on { background: var(--t-seg-on-bg); color: var(--t-seg-on-ink); }
+:root[data-kd-theme] body:not(#kd-x) .bc-subs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -3px; }
+:root[data-kd-theme] body:not(#kd-x) .bc-sub-btn {
+  appearance: none;
+  height: 28px;
+  padding: 0 12px;
+  background: transparent;
+  color: var(--t-dim);
+  border: 1.5px dashed var(--t-line-strong);
+  border-radius: var(--t-ctl-radius);
+  font-family: var(--t-font-ui);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+:root[data-kd-theme] body:not(#kd-x) .bc-sub-btn.is-on { background: var(--t-pill-bg); color: var(--t-pill-ink); border: 1.5px solid var(--t-pill-rule); }
+:root[data-kd-theme] body:not(#kd-x) .bc-sub-btn:focus-visible { outline: 2px solid var(--t-focus); outline-offset: 2px; }
+
+/* lock box, extras, Advanced */
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-puzzle { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 10px 12px; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-puzzle-h { margin: 0; font-size: 13px; letter-spacing: 0.04em; text-transform: none; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-puzzle-sum { font-size: 12.5px; padding: 6px 8px; margin: 0; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-check { font-size: 13.5px; display: flex; align-items: center; gap: 6px; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-more { display: flex; flex-wrap: wrap; gap: 6px; }
+:root[data-kd-theme] body:not(#kd-x) .build-side :is(.bc-more .btn-ghost, #bBgPanel > .bc-z .btn-ghost, #bBgPanel > .btn-ghost) { height: 30px; padding: 0 12px; font-size: 12.5px; font-weight: 600; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-adv { border-top: 1.5px dashed var(--t-line-strong); padding-top: 6px; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-adv-sum {
+  cursor: pointer;
+  font-family: var(--t-font-label);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--t-label);
+  padding: 4px 0;
+}
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-adv[open] { display: flex; flex-direction: column; gap: 8px; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-adv .btn-ghost { height: 28px; padding: 0 10px; font-size: 12.5px; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-quad { font-family: var(--t-font-mono); font-size: 12px; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-box { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-box label { display: flex; align-items: center; gap: 4px; font-family: var(--t-font-mono); font-size: 12.5px; color: var(--t-dim); }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-zval { font-family: var(--t-font-mono); font-size: 12px; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 10px;
+  margin-top: auto;
+  padding: 8px 0 0;
+  background: var(--t-insp-bg);
+  border-top: 0;
+}
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-foot .btn-ghost { height: 44px; font-family: var(--t-font-head); font-size: 15px; font-weight: 700; letter-spacing: 0.04em; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-foot .bc-done { flex: 1.5; background: var(--t-primary-bg); color: var(--t-primary-ink); border-color: var(--t-primary-rule); }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-foot .bc-done:is(:hover, :focus-visible) { background: var(--t-primary-hover-bg); color: var(--t-primary-ink); }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-foot .bc-del { flex: 1; }
+:root[data-kd-theme="dark"] body:not(#kd-x) .build-side .bc-foot .bc-del { background: #3a1f26; color: #fecaca; border-color: #e27a83; }
+
+/* room dock */
+:root[data-kd-theme] body:not(#kd-x) .screen-play.is-building > .play-band {
+  grid-area: dock;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 10px 14px 12px;
+  background: var(--t-bot-bg);
+  border-top: 1.5px solid var(--t-line-strong);
+}
+:root[data-kd-theme] body:not(#kd-x) .screen-play.is-building .build-bar { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; padding: 0; background: none; border: 0; }
+:root[data-kd-theme] body:not(#kd-x) .bb-head { display: flex; align-items: center; justify-content: space-between; height: 20px; flex: none; padding-bottom: 3px; border-bottom: 1.5px solid var(--t-line-strong); }
+:root[data-kd-theme="dark"] body:not(#kd-x) .bb-head { border-bottom: 0; }
+:root[data-kd-theme] body:not(#kd-x) .bb-head .bb-tag { background: none; border: 0; padding: 0; color: var(--t-h-ink); font-family: var(--t-font-head); font-size: 12px; font-weight: 800; letter-spacing: 0.13em; }
+:root[data-kd-theme] body:not(#kd-x) .bb-count { font-family: var(--t-font-mono); font-size: 12px; font-weight: 600; color: var(--t-dim); }
+:root[data-kd-theme] body:not(#kd-x) .bb-row-rooms { display: flex; align-items: flex-start; gap: 14px; min-height: 0; flex: 1; }
+:root[data-kd-theme] body:not(#kd-x) .bb-rooms { display: flex; align-items: flex-start; gap: 10px; min-width: 0; overflow-x: auto; overflow-y: hidden; padding: 4px; flex: 0 1 auto; }
+:root[data-kd-theme] body:not(#kd-x) .bb-roomchip {
+  appearance: none;
+  flex: none;
+  width: calc(var(--kd-thumb-h, 62px) * 2.13);
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  color: var(--t-ink);
+  cursor: pointer;
+}
+:root[data-kd-theme] body:not(#kd-x) .bb-roomchip .bb-thumb { width: 100%; height: var(--kd-thumb-h, 62px); object-fit: cover; border: 1.5px solid var(--t-room-rule); border-radius: var(--t-ctl-radius); box-sizing: border-box; }
+:root[data-kd-theme] body:not(#kd-x) .bb-roomchip.is-on { background: none; box-shadow: none; cursor: default; }
+:root[data-kd-theme] body:not(#kd-x) .bb-roomchip.is-on .bb-thumb { border-color: var(--t-room-on); box-shadow: var(--t-room-on-shadow); }
+:root[data-kd-theme] body:not(#kd-x) .bb-roomchip:hover:not(.is-on) .bb-thumb { border-color: var(--t-accent); }
+:root[data-kd-theme] body:not(#kd-x) .bb-roomchip:focus-visible { outline: 2px solid var(--t-focus); outline-offset: 3px; }
+:root[data-kd-theme] body:not(#kd-x) .bb-roomname { display: flex; gap: 6px; align-items: center; font-family: var(--t-font-head); font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--t-ink); }
+:root[data-kd-theme] body:not(#kd-x) .bb-roomname i { font-family: var(--t-font-mono); font-size: 12px; color: var(--t-dim); margin: 0; }
+:root[data-kd-theme] body:not(#kd-x) .bb-roomchip.is-on .bb-roomname,
+:root[data-kd-theme] body:not(#kd-x) .bb-roomchip.is-on .bb-roomname i { color: var(--t-room-on); }
+:root[data-kd-theme="dark"] body:not(#kd-x) .bb-roomchip.is-on .bb-roomname,
+:root[data-kd-theme="dark"] body:not(#kd-x) .bb-roomchip.is-on .bb-roomname i { color: #fde68a; }
+:root[data-kd-theme] body:not(#kd-x) .bb-addroom {
+  appearance: none;
+  flex: none;
+  width: calc(var(--kd-thumb-h, 62px) * 2.13);
+  height: var(--kd-thumb-h, 62px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--t-add-bg);
+  color: var(--t-add-ink);
+  border: 1.5px dashed var(--t-line-strong);
+  border-radius: var(--t-ctl-radius);
+  font-family: var(--t-font-head);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+:root[data-kd-theme] body:not(#kd-x) .bb-addroom.is-on { border-style: solid; border-color: var(--t-accent); }
+:root[data-kd-theme] body:not(#kd-x) .bb-row-rooms .bc-new { display: flex; flex-direction: column; gap: 6px; max-width: 360px; margin: 4px 0 0; }
+
+/* —— play mode: Evidence and chances live in the play band, not the title bar —— */
+.play-case { position: absolute; right: 0.7rem; top: 0.45rem; z-index: 14; display: flex; align-items: center; gap: 0.7rem; }
+.play-case .penalty-meter { margin: 0; }
+:root[data-kd-theme] body:not(#kd-x) .play-case .btn-record { font-family: var(--t-font-head); font-weight: 700; font-size: 0.8rem; padding: 0.3rem 0.9rem; }
+:root[data-kd-theme] body:not(#kd-x) .penalty-pip { background: var(--t-accent); box-shadow: none; border: 1.5px solid var(--t-accent); }
+:root[data-kd-theme] body:not(#kd-x) .penalty-pip.is-gone { background: transparent; border-color: var(--t-rule); }
+
+/* ---- Readable non-studio screens (case files, title, play) ----
+   The artboard is scaled to fit the window height; these sizes are pre-scale and match the mockup's type ramp. */
+:root[data-kd-theme] body:not(#kd-x) .screen-play:not(.is-building) .play-stage { align-self: center; margin: 0 auto; width: 960px; flex: none; height: 540px; }
+:root[data-kd-theme] body:not(#kd-x) .screen-play:not(.is-building) > .play-band { flex: 1 1 auto; }
+:root[data-kd-theme] body:not(#kd-x) .title-card { font-size: 15px; padding: 22px 26px 20px; }
+:root[data-kd-theme] body:not(#kd-x) .picker-card { min-width: 380px; }
+:root[data-kd-theme] body:not(#kd-x) .title-h { font-size: 40px; line-height: 1.1; }
+:root[data-kd-theme] body:not(#kd-x) .title-sub { font-size: 15px; }
+:root[data-kd-theme] body:not(#kd-x) .title-sku { font-size: max(12px, calc(12px / var(--kd-ps, 1))); letter-spacing: 0.24em; }
+:root[data-kd-theme] body:not(#kd-x) .title-whisper { font-size: 14px; }
+:root[data-kd-theme] body:not(#kd-x) .title-hint { font-size: 12.5px; line-height: 1.45; }
+:root[data-kd-theme] body:not(#kd-x) :is(.title-card, .picker-card) .btn-start { font-size: 15px; min-height: 42px; }
+:root[data-kd-theme] body:not(#kd-x) .deck-list button { font-size: 15px; min-height: 42px; }
+:root[data-kd-theme] body:not(#kd-x) .title-links .btn-ghost { font-size: 13px; min-height: 32px; padding: 0 12px; display: inline-flex; align-items: center; }
+:root[data-kd-theme] body:not(#kd-x) .screen-play:not(.is-building) .play-hint { font-size: 13.5px; }
+:root[data-kd-theme] body:not(#kd-x) .screen-play:not(.is-building) .examine-list button { font-size: 13.5px; min-height: 30px; padding: 0 11px; }
+:root[data-kd-theme] body:not(#kd-x) .screen-play:not(.is-building) :is(.office-bar, .tray-label, .pocket-label) { font-size: 12.5px; }
+:root[data-kd-theme] body:not(#kd-x) .screen-play:not(.is-building) .office-bar button { font-size: 13px; min-height: 26px; padding: 0 12px; }
+:root[data-kd-theme] body:not(#kd-x) .play-case #btnRecord { font-size: 15px; min-height: 34px; padding: 0 16px; }
+:root[data-kd-theme] body:not(#kd-x) .screen-play:not(.is-building) .textbox { font-size: 16px; }
+
+:root[data-kd-theme] body:not(#kd-x) .screen-play:not(.is-building) :is(.examine-label, .office-status, .office-bar span, .office-bar small) { font-size: 12px; }
+/* the Pocket sits under the Evidence row (the case corner owns the band's top-right) */
+:root[data-kd-theme] body:not(#kd-x) .play-band .pocket { top: 3.1rem; }
+/* on a skin's title strip the Play Test button keeps a clear edge (strip ink colour) */
+:root[data-kd-theme] body:not(#kd-x) .kd-bar[data-skin] :is(.kd-pt-main, .kd-pt-more) { border-color: var(--dex-cap-ink, #fff); }
+:root[data-kd-theme="light"] body:not(#kd-x) .build-hint .bb-status:not(.is-bad) { color: #1d3a19; }
+:root[data-kd-theme] body:not(#kd-x) .build-card #bGoBuild { font-size: 13px; min-height: 32px; padding: 0 12px; }
+
+/* ==== QA pass (Dec 14): play fill, no overlaps, readable small text, focus, empty states ==== */
+:root[data-kd-theme="light"] { --t-stage-empty: #e8dfca; --t-stage-empty-ink: #5e503c; --t-backdrop-dim: 0.82; --t-stage-edge: 0 0 0 1.5px #5a4a38, 0 10px 30px rgba(31, 25, 21, 0.35); }
+:root[data-kd-theme="dark"] { --t-stage-empty: #161c26; --t-stage-empty-ink: #a9b6ca; --t-backdrop-dim: 0.5; --t-stage-edge: 0 0 0 1.5px #425066, 0 10px 34px rgba(0, 0, 0, 0.6); }
+
+/* 2. play fills the window: the 960x540 stage keeps its shape; the row it sits in takes a blurred copy of the art
+   on stage, or the look's quiet empty tone, so there are no side bars */
+.stage-backdrop { display: none; }
+:root[data-kd-theme] body:not(#kd-x) .screen-play:not(.is-building) > .stage-backdrop {
+  display: block; position: absolute; left: 0; right: 0; top: 0; height: 540px; overflow: hidden; z-index: 0; pointer-events: none;
+  background: var(--t-stage-empty);
+}
+:root[data-kd-theme] body:not(#kd-x) .screen-play:not(.is-building) > .stage-backdrop > i {
+  position: absolute; inset: -60px; display: block;
+  background: var(--kd-backdrop, none) center / cover no-repeat;
+  filter: blur(28px) saturate(0.85) brightness(var(--t-backdrop-dim));
+}
+:root[data-kd-theme] body:not(#kd-x) .screen-play:not(.is-building) .play-stage { position: relative; z-index: 1; box-shadow: var(--t-stage-edge); }
+
+/* empty rooms and scenes: a quiet "No art yet" in the look's own type instead of a near-black stage */
+:root[data-kd-theme] body:not(#kd-x) .art-ph[data-slot="room"], :root[data-kd-theme] body:not(#kd-x) .art-ph[data-slot="scene"] {
+  background: var(--t-stage-empty); border: 0; color: var(--t-stage-empty-ink);
+}
+:root[data-kd-theme] body:not(#kd-x) .art-ph-empty { font-family: var(--t-font-head); font-size: 26px; font-weight: 600; letter-spacing: 0.02em; color: var(--t-stage-empty-ink); }
+:root[data-kd-theme] body:not(#kd-x) :is(.art-ph[data-slot="room"], .art-ph[data-slot="scene"]) :is(.art-ph-name, .art-ph-size) { font-family: var(--t-font-ui); font-size: 13px; font-weight: 500; color: var(--t-stage-empty-ink); opacity: 1; letter-spacing: 0; }
+:root[data-kd-theme] body:not(#kd-x) .stage-dialogue { background: var(--t-stage-empty); }
+:root[data-kd-theme] body:not(#kd-x) .scene-empty { position: absolute; left: 0; right: 0; top: 30px; margin: 0; text-align: center; font-family: var(--t-font-head); font-size: 26px; font-weight: 600; color: var(--t-stage-empty-ink); }
+
+/* 3. small text at readable sizes (the build stage is scaled by --kd-s, so text inside it is counter-scaled) */
+:root[data-kd-theme] body:not(#kd-x) :is(.art-ph-path, .art-ph-extra) { font-family: var(--t-font-mono); font-size: 12.5px; opacity: 1; color: var(--t-stage-empty-ink); }
+:root[data-kd-theme] body:not(#kd-x) .art-ph-small .art-ph-path { font-size: 12px; }
+:root[data-kd-theme] body:not(#kd-x) .is-building .play-stage :is(.art-ph-path, .art-ph-extra, .art-ph-name, .art-ph-size) { font-size: max(12px, calc(13px / var(--kd-s, 1))); }
+:root[data-kd-theme] body:not(#kd-x) .is-building .play-stage .art-ph-empty { font-size: max(24px, calc(26px / var(--kd-s, 1))); }
+:root[data-kd-theme] body:not(#kd-x) .room-spot-name { font-family: var(--t-font-mono); font-size: max(13px, calc(13px / var(--kd-ps, 1))); letter-spacing: 0.02em; }
+:root[data-kd-theme] body:not(#kd-x) .bc-new .bc-label { font-family: var(--t-font-label); font-size: 12px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--t-dim); }
+/* office.css sizes every .btn-sm at 0.62rem !important; the New room / New item form's Create is lifted back */
+:root[data-kd-theme] body:not(#kd-x) .bc-new :is(#bNewMake, button.btn-sm, button.btn-ghost) { font-size: 13px !important; min-height: 30px; padding: 0 12px !important; }
+:root[data-kd-theme] body:not(#kd-x) .bb-row-rooms .bc-new { display: grid; grid-template-columns: minmax(180px, 260px) auto; grid-template-rows: auto auto; column-gap: 8px; row-gap: 4px; align-items: center; align-self: center; }
+:root[data-kd-theme] body:not(#kd-x) .bb-row-rooms .bc-new .bc-label { grid-column: 1 / -1; }
+:root[data-kd-theme] body:not(#kd-x) .bb-row-rooms .bc-new .bc-input { min-height: 32px; font-size: 14px; padding: 0 10px; }
+:root[data-kd-theme] body:not(#kd-x) .bb-row-rooms .bc-new .bc-z { display: flex; gap: 8px; }
+
+/* 1. play: the text box sits in the band's own flow; while it's up the hint / examine / pocket rows step aside,
+   and it leaves room for the Evidence corner, so nothing overlaps */
+:root[data-kd-theme] body:not(#kd-x) .screen-play:not(.is-building) .play-band { overflow: hidden; }
+:root[data-kd-theme] body:not(#kd-x) .screen-play:not(.is-building) .play-band > .text-dock {
+  position: static; z-index: auto; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px;
+  padding: 0 calc(var(--kd-case-w, 230px) + 12px) 0 0;
+}
+:root[data-kd-theme] body:not(#kd-x) .play-band > .text-dock:not([hidden]) ~ :is(.play-hint, .examine-list, .pocket) { display: none !important; }
+:root[data-kd-theme] body:not(#kd-x) .screen-play:not(.is-building) .play-band > .text-dock .textbox { flex: 1 1 auto; min-height: 0; max-height: 100%; overflow-y: auto; }
+
+/* 7. the hint keys never clip: the selection read-out gives way instead */
+:root[data-kd-theme] body:not(#kd-x) .build-hint .bh-keys { flex: none; overflow: visible; gap: 14px; }
+:root[data-kd-theme] body:not(#kd-x) .build-hint { gap: 14px; }
+:root[data-kd-theme] body:not(#kd-x) .build-hint .bh-sel { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+
+/* 4. Pick Up without its item */
+:root[data-kd-theme] body:not(#kd-x) .bc-need { margin: 2px 0 0; font-family: var(--t-font-ui); font-size: 13.5px; font-weight: 600; color: var(--t-danger-ink); }
+:root[data-kd-theme] body:not(#kd-x) .bc-foot #bDone:disabled { background: var(--t-panel); color: var(--t-ink); border: 1.5px dashed var(--t-danger-ink); box-shadow: none; cursor: not-allowed; }
+
+/* 8. focus rings in the look's style */
+:root[data-kd-theme] body:not(#kd-x) #bAddRoom:focus-visible { outline: 2px solid var(--t-focus); outline-offset: 3px; }
+:root[data-kd-theme] body:not(#kd-x) .bz-row:focus-visible { outline: 2px solid var(--t-focus); outline-offset: -3px; }
+
+/* testimony: Press / Present are .btn-sm, which office.css sizes at 0.62rem !important; lifted to the look's control size */
+:root[data-kd-theme] body:not(#kd-x) .stmt-rail .stmt-actions :is(#btnPress, #btnPresent) { font-size: 13px !important; min-height: 32px; padding: 0 14px !important; }
+/* testimony statements at the look's reading size (they were ~9px) */
+:root[data-kd-theme] body:not(#kd-x) .stmt-rail .stmt-list button { font-family: var(--t-font-ui); font-size: 12.5px; line-height: 1.35; padding: 7px 10px; }
+
+/* ==== Final text pass (Dec 14): nothing under 12px on screen ====
+   play scales the whole artboard by --kd-ps (app.js scale()), so play's small text is sized for the screen */
+:root[data-kd-theme] body:not(#kd-x) .stmt-label { font-size: max(12px, calc(12px / var(--kd-ps, 1))); }
+:root[data-kd-theme] body:not(#kd-x) :is(.textbox-name, .textbox-next) { font-size: max(13px, calc(13px / var(--kd-ps, 1))); }
+:root[data-kd-theme] body:not(#kd-x) .record-card :is(#recordClose, .record-tabs .btn-ghost) { font-size: max(12.5px, calc(12.5px / var(--kd-ps, 1))); }
+:root[data-kd-theme] body:not(#kd-x) .record-hint { font-size: max(12.5px, calc(12.5px / var(--kd-ps, 1))); }
+:root[data-kd-theme] body:not(#kd-x) .record-empty { font-size: max(13px, calc(13px / var(--kd-ps, 1))); }
+/* empty-room play: zone names in the look's ink, solid, no glow (4.5:1 or better on the empty tone) */
+:root[data-kd-theme="light"] { --t-spot-ink: #6e4206; }
+:root[data-kd-theme="dark"] { --t-spot-ink: #f2b84b; }
+:root[data-kd-theme] body:not(#kd-x) :is(.mode-placeholder, .mode-stand-in) .room-spot-name { color: var(--t-spot-ink); opacity: 1; text-shadow: none; }
+/* the picker's New case form (office.css sizes .btn-sm at 0.62rem !important) */
+:root[data-kd-theme] body:not(#kd-x) .new-case-label { font-size: max(12px, calc(12px / var(--kd-ps, 1))); }
+:root[data-kd-theme] body:not(#kd-x) .new-case-row :is(#btnNewCaseMake, #btnNewCaseCancel) { font-size: max(13px, calc(13px / var(--kd-ps, 1))) !important; }
+:root[data-kd-theme] body:not(#kd-x) #newCaseName { font-size: max(14px, calc(14px / var(--kd-ps, 1))); }

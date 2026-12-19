@@ -1,0 +1,6 @@
+schema: smh.kd1.decks.v1
+sku: smh.kd1
+decks:
+- id: missing-meow
+  name: The Missing Meow
+  path: prod/decks/missing-meow

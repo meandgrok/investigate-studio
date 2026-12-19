@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Investigate Studio · SMH</title>
+  <link rel="stylesheet" href="/fonts.css?v=2" />
+  <link rel="stylesheet" href="/office.css?v=8" />
+  <link rel="stylesheet" href="/app.css?v=12" />
+  <link rel="stylesheet" href="/builder.css?v=11" />
+  <link rel="stylesheet" href="/themes.css?v=3" />
+  <link rel="stylesheet" href="/studio.css?v=3" />
+  <!-- own fixed look: theme.js reads the OS skin's light/dark scheme and its title-bar tokens only (no dsc-load.js, no Theme picker) -->
+  <script src="/theme.js?v=4"></script>
+</head>
+<body>
+  <header class="kd-bar" data-deck-chrome>
+    <span class="kd-logo" data-deck-menu title="smh.kd1"><span class="kd-mark" aria-hidden="true"></span><strong>INVESTIGATE</strong> <span class="kd-logo-sub">Studio</span></span>
+    <span class="kd-drag" data-deck-drag aria-hidden="true"></span>
+    <div class="kd-playtest" id="kdPlayTest" hidden>
+      <button type="button" class="kd-pt-main" id="btnPlayTest" title="Play Test: a fresh test play from this room (your real save is untouched)">Play Test <span aria-hidden="true">▶</span></button>
+      <button type="button" class="kd-pt-more" id="btnPlayTestMore" aria-haspopup="menu" aria-expanded="false" aria-controls="playTestMenu" title="Where to start the test" aria-label="Where to start the test">▾</button>
+      <div class="kd-pt-menu" id="playTestMenu" role="menu" hidden>
+        <button type="button" role="menuitem" id="ptRoom" data-pt="room">From this room<small>fresh test save</small></button>
+        <button type="button" role="menuitem" id="ptStart" data-pt="start">From the start<small>fresh test save</small></button>
+        <button type="button" role="menuitem" id="ptKeep" data-pt="keep">Keep playing here<small>your pocket and real save</small></button>
+      </div>
+    </div>
+    <div class="kd-win" data-deck-window-controls></div>
+  </header>
+  <div id="fit">
+    <div id="artboard" class="kd1">
+
+      <main class="kd-main" id="app">
+        <section class="screen screen-title is-on" id="screenPicker" aria-label="case files">
+          <div class="title-fog" aria-hidden="true"></div>
+          <div class="title-card picker-card">
+            <p class="title-sku">SMH.KD1</p>
+            <h1 class="title-h">CASE FILES</h1>
+            <p class="title-sub">Something Mattered Here</p>
+            <p class="title-whisper">Pick a deck. The office will remember the rest.</p>
+            <ul class="deck-list" id="deckList"></ul>
+            <div class="new-case" id="newCase">
+              <button type="button" class="btn-start btn-newcase" id="btnNewCase" title="Make a fresh deck and start building it">＋ START A NEW CASE</button>
+              <div class="new-case-form" id="newCaseForm" hidden>
+                <label class="new-case-label" for="newCaseName">Name your case</label>
+                <input class="new-case-input" id="newCaseName" maxlength="80" autocomplete="off" placeholder="The Missing Meow" />
+                <div class="new-case-row">
+                  <button type="button" class="btn-start btn-sm" id="btnNewCaseMake">Create</button>
+                  <button type="button" class="btn-ghost" id="btnNewCaseCancel">cancel</button>
+                </div>
+              </div>
+            </div>
+            <p class="title-hint" id="pickerHint">loading case files…</p>
+            <p class="title-hint new-case-help">How to make a game: INVESTIGATE_STUDIO_GUIDE.md in the Investigate Studio folder</p>
+          </div>
+          <div class="title-silhouette" aria-hidden="true">
+            <div class="sil-head"></div>
+            <div class="sil-ears"></div>
+            <div class="sil-body"></div>
+          </div>
+        </section>
+
+        <section class="screen screen-title" id="screenTitle" aria-label="title" hidden>
+          <div class="title-fog" aria-hidden="true"></div>
+          <div class="title-card title-card-cover">
+            <div class="art-slot cover-slot" id="coverSlot" aria-hidden="true"></div>
+            <p class="title-sku" id="titleSku">SMH.KD1</p>
+            <h1 class="title-h" id="titleH">INVESTIGATE</h1>
+            <p class="title-sub" id="titleSub">Investigate Studio</p>
+            <p class="title-whisper" id="titleWhisper"></p>
+            <button type="button" class="btn-start" id="btnStart">OPEN THE CASE</button>
+            <button type="button" class="btn-ghost btn-continue" id="btnContinue" hidden>Continue</button>
+            <p class="title-hint">click the room · press and present during testimony</p>
+            <div class="title-links">
+              <button type="button" class="btn-ghost btn-backfiles" id="btnBackFiles">← case files</button>
+              <a class="btn-ghost btn-artlist" id="lnkArtList" href="/art-list">art list</a>
+            </div>
+          </div>
+          <div class="title-silhouette" aria-hidden="true">
+            <div class="sil-head"></div>
+            <div class="sil-ears"></div>
+            <div class="sil-body"></div>
+          </div>
+        </section>
+
+        <section class="screen screen-play" id="screenPlay" aria-label="play" hidden>
+          <div class="stage-backdrop" id="stageBackdrop" aria-hidden="true"><i></i></div>
+          <div class="build-sub" id="buildSub" hidden>
+            <button type="button" class="btn-ghost bsub-back" id="bCaseFiles" title="Back to the case files (your work is saved)">← case files</button>
+            <span class="kd-case" id="kdCase" aria-live="polite"></span>
+          </div>
+          <div class="kd-stagecol" id="kdStageCol">
+          <div class="build-tools" id="buildTools" hidden aria-label="room tools"></div>
+          <div class="kd-viewport" id="kdViewport">
+          <div class="play-stage" id="playStage">
+            <div class="office-room" id="stageOffice" hidden>
+              <div class="wall" aria-hidden="false">
+                <button type="button" class="hotspot win" id="hotWindow" title="window" aria-label="look out window">
+                  <div class="win-frame">
+                    <div class="blinds" aria-hidden="true">
+                      <span></span><span></span><span></span><span></span>
+                      <span></span><span></span><span></span><span></span>
+                    </div>
+                    <div class="window-rain" aria-hidden="true"></div>
+                  </div>
+                </button>
+                <div class="neon-sign" aria-hidden="true">CASE<br />STREET</div>
+                <button type="button" class="hotspot clock" id="officeClock" title="clock">2:17</button>
+              </div>
+
+              <button type="button" class="door hotspot" id="hotDoor" title="office door" aria-label="office door">
+                <span class="door-panel"></span>
+                <span class="door-knob"></span>
+              </button>
+
+              <aside class="cork hotspot" id="hotCork" aria-label="cork board">
+                <div class="cork-frame">
+                  <div class="cork-title">OPEN LOOPS</div>
+                  <span class="pin pin-a">who am I</span>
+                  <span class="pin pin-b">78 Case St</span>
+                  <span class="pin pin-c">???</span>
+                  <div class="string s1" aria-hidden="true"></div>
+                  <div class="string s2" aria-hidden="true"></div>
+                </div>
+              </aside>
+
+              <div class="desk">
+                <div class="desk-top">
+                  <button type="button" class="lamp hotspot" id="hotLamp" title="desk lamp" aria-label="lamp">
+                    <div class="lamp-shade"></div>
+                    <div class="lamp-glow" id="lampGlow"></div>
+                    <div class="lamp-arm"></div>
+                    <div class="lamp-base"></div>
+                  </button>
+                  <button type="button" class="phone hotspot" id="hotPhone" title="talk box" aria-label="talk box">
+                    <div class="phone-handset"></div>
+                    <div class="phone-body"></div>
+                  </button>
+                  <div class="blotter">
+                    <div class="blotter-stain" aria-hidden="true"></div>
+                    <p class="blotter-note" id="blotterNote">
+                      Office open.<br />
+                      <span class="dim">Click the room, or use the examine list.</span>
+                    </p>
+                  </div>
+                  <button type="button" class="in-tray hotspot" id="inTray" title="IN tray">
+                    <div class="tray-label">IN</div>
+                    <div class="paper p1"></div>
+                    <div class="paper p2"></div>
+                    <div class="paper p3" id="trayPaperTop"></div>
+                  </button>
+                  <button type="button" class="mug hotspot" id="hotMug" title="mug" aria-label="coffee mug">
+                    <span class="mug-body"></span>
+                    <span class="mug-handle"></span>
+                  </button>
+                  <div class="nameplate hotspot" id="hotName" title="desk plate" role="button" tabindex="0">
+                    <span class="nameplate-text" id="nameplateText">DETECTIVE ???</span>
+                  </div>
+                </div>
+                <div class="desk-front" aria-hidden="true"></div>
+              </div>
+
+              <div class="chair" aria-hidden="true">
+                <div class="chair-back"></div>
+                <div class="chair-seat"></div>
+                <div class="chair-leg"></div>
+              </div>
+
+              <button type="button" class="floor-cat hotspot" id="hotCat" title="cat??" aria-label="cat under desk">
+                <span class="cat-body"></span>
+                <span class="cat-head"></span>
+                <span class="cat-ear l"></span>
+                <span class="cat-ear r"></span>
+                <span class="cat-tail"></span>
+              </button>
+            </div>
+
+            <div class="stage-generic" id="stageGeneric" hidden>
+              <div class="room-art art-slot" id="roomArt"></div>
+            </div>
+
+            <div class="room-spots" id="roomSpots" hidden></div>
+            <div class="art-tag" id="roomArtTag" hidden></div>
+
+            <div class="build-layer" id="buildLayer" hidden aria-label="room builder"></div>
+
+            <div class="stage-dialogue" id="stageDialogue" hidden>
+              <div class="scene-art" id="sceneArt" aria-hidden="true"></div>
+              <div class="dialogue-fog" aria-hidden="true"></div>
+              <aside class="stmt-rail" id="stmtRail" hidden>
+                <p class="stmt-label">Testimony</p>
+                <ol class="stmt-list" id="stmtList"></ol>
+                <div class="stmt-actions">
+                  <button type="button" class="btn-start btn-sm" id="btnPress">Press</button>
+                  <button type="button" class="btn-start btn-sm" id="btnPresent">Present</button>
+                </div>
+              </aside>
+              <div class="portrait-wrap" id="portraitWrap">
+                <div class="portrait art-slot" id="portrait"></div>
+                <div class="nametag" id="nameTag" hidden></div>
+              </div>
+            </div>
+          </div>
+          </div>
+          <div class="build-hint" id="buildHint" hidden></div>
+          </div>
+
+          <div class="play-band" id="playBand">
+          <div class="play-case" id="playCase">
+            <div class="penalty-meter" id="penaltyMeter" hidden title="chances left"></div>
+            <button type="button" class="btn-ghost btn-record" id="btnRecord" hidden title="Everything you've found in this case">Evidence</button>
+          </div>
+          <!-- the text box comes first: while it is up, the hint / examine / pocket rows step aside (studio.css) -->
+          <div class="text-dock" id="textDock" hidden>
+            <button type="button" class="textbox" id="textBox">
+              <span class="textbox-name" id="textName" hidden></span>
+              <span class="textbox-body" id="textBody" aria-live="polite"></span>
+              <span class="textbox-next" aria-hidden="true">▼</span>
+            </button>
+            <div class="choice-row" id="choiceRow" hidden></div>
+          </div>
+          <p class="play-hint" id="playHint" hidden>Click things in the room · Evidence to present what you found</p>
+          <aside class="examine-list" id="examineList" hidden>
+            <p class="examine-label">Examine</p>
+            <div id="examineButtons"></div>
+          </aside>
+
+          <aside class="pocket" id="pocket" hidden>
+            <p class="pocket-label">Pocket</p>
+            <div class="pocket-items" id="pocketItems"></div>
+          </aside>
+
+          <div class="build-bar" id="buildBar" hidden></div>
+
+
+          </div>
+
+          <aside class="build-side" id="buildSide" hidden aria-label="studio sidebar">
+            <section class="bs-zones" id="buildZones" aria-label="zones in this room"></section>
+            <section class="build-card" id="buildCard" aria-label="zone inspector"></section>
+          </aside>
+
+          <footer class="office-bar play-bar">
+            <button type="button" class="btn-ghost" id="btnTitle">← title</button>
+            <span class="office-status" id="officeStatus">desk idle · smh.kd1</span>
+            <button type="button" class="btn-ghost btn-build" id="btnBuild" hidden title="Build this room (Ctrl+B)">✎ Build</button>
+          </footer>
+        </section>
+
+        <div class="record" id="record" hidden>
+          <div class="record-card" role="dialog" aria-labelledby="recordTitle">
+            <div class="record-head">
+              <h2 id="recordTitle">Evidence</h2>
+              <div class="record-tabs">
+                <button type="button" class="btn-ghost is-on" id="tabEvidence" data-tab="evidence">Evidence</button>
+                <button type="button" class="btn-ghost" id="tabProfiles" data-tab="profiles">Profiles</button>
+              </div>
+              <button type="button" class="btn-ghost" id="recordClose">close</button>
+            </div>
+            <p class="record-hint" id="recordHint"></p>
+            <ul class="record-list" id="recordList"></ul>
+            <div class="record-detail" id="recordDetail" hidden>
+              <div class="art-slot record-icon" id="recordIcon"></div>
+              <div class="record-text" id="recordText"></div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="/shape.js?v=1"></script>
+  <script src="/parser.js?v=9"></script>
+  <script src="/engine.js?v=9"></script>
+  <script src="/art.js?v=8"></script>
+  <script src="/app.js?v=14"></script>
+  <script src="/builder.js?v=12"></script>
+</body>
+</html>

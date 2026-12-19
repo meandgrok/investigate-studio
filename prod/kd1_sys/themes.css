@@ -1,0 +1,309 @@
+/* SMH Investigate Studio · Lilah look, whole rom (theme.js sets html[data-kd-theme="light"|"dark"] from the OS skin's scheme).
+   Light = Warm Archival / Casefile Paper (Lilah's Look A). Dark = Sharp Slate & Brass / Noir Ink (Look D).
+   Look only: the room art, decks and saves never change. Every control pairs its own fill with its own
+   ink (>= 6:1 on TN panels), so no mode or Deck Host skin can leave light text on a light field or a dark
+   button on a dark band. "body:not(#kd-x)" only lifts these rules over skin sheets. */
+
+/* —— Light · Warm Archival / Casefile Paper —— */
+:root[data-kd-theme="light"] {
+  --t-scheme: light;
+  --t-well: #d6c9ad;
+  --t-well-paint: radial-gradient(rgba(90, 74, 56, 0.16) 1px, transparent 1.2px) 0 0 / 14px 14px, #d6c9ad;
+  --t-bar-bg: #ece3d0;
+  --t-bar-ink: #1f1915;
+  --t-bar-dim: #4d4033;
+  --t-bar-accent: #7e222b;
+  --t-bar-rule: #8f7e62;
+  --t-surface: #d6c9ad;
+  --t-band: #ebe2cf;
+  --t-panel: #f5efe2;
+  --t-panel-rule: #8f7e62;
+  --t-rule: #8f7e62;
+  --t-rule-w: 1.5px;
+  --t-radius: 3px;
+  --t-ctl-radius: 3px;
+  --t-ctl-w: 1.5px;
+  --t-shadow: 3px 4px 0 rgba(31, 25, 21, 0.2);
+  --t-ink: #1f1915;
+  --t-dim: #4d4033;
+  --t-label: #5a3e1a;
+  --t-accent: #7e222b;
+  --t-accent-2: #6e4a12;
+  --t-glow: rgba(126, 34, 43, 0.25);
+  --t-font-ui: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --t-font-head: "Fraunces", Georgia, "Times New Roman", serif;
+  --t-font-note: "Newsreader", Georgia, serif;
+  --t-font-body: "Special Elite", "Courier New", serif;
+  --t-font-label: "Fraunces", Georgia, "Times New Roman", serif;
+  --t-font-mono: "Courier Prime", "IBM Plex Mono", ui-monospace, monospace;
+  --t-label-case: uppercase;
+  --t-label-track: 0.1em;
+  --t-head-track: 0.1em;
+  --t-btn-track: 0.03em;
+  --t-input-bg: #fffdf8;
+  --t-input-ink: #1f1915;
+  --t-input-rule: #5a4a38;
+  --t-placeholder: #6b5a45;
+  --t-focus: #7e222b;
+  --t-btn-bg: #fffdf8;
+  --t-btn-ink: #1f1915;
+  --t-btn-rule: #5a4a38;
+  --t-btn-hover-bg: #1f1915;
+  --t-btn-hover-ink: #fffdf8;
+  --t-on-bg: #1f1915;
+  --t-on-ink: #fffdf8;
+  --t-on-rule: #1f1915;
+  --t-primary-bg: #7e222b;
+  --t-primary-ink: #fffdf8;
+  --t-primary-rule: #4a1218;
+  --t-primary-hover-bg: #5e1820;
+  --t-primary-shadow: 0 2px 0 #4a1218;
+  --t-disabled-bg: #ebe2cf;
+  --t-disabled-ink: #4d4033;
+  --t-danger-ink: #7e222b;
+  --t-danger-rule: #7e222b;
+  --t-tag-bg: #7e222b;
+  --t-tag-ink: #fffdf8;
+  --t-panel-solid: #f5efe2;
+  --t-list-bg: #fffdf8;
+  --t-row-sel-bg: #f2e1a8;
+  --t-row-sel-ink: #1f1915;
+  --t-row-bar: #7e222b;
+  --t-num-bg: #ebe2cf;
+  --t-num-ink: #1f1915;
+  --t-num-sel-bg: #7e222b;
+  --t-num-sel-ink: #fffdf8;
+  --t-pill-bg: #f2e1a8;
+  --t-pill-ink: #3d2a08;
+  --t-pill-rule: #9a6b22;
+  --t-lock-bg: #fbeeee;
+  --t-lock-rule: #7e222b;
+  --t-stage-frame: 0 0 0 5px #fffdf8, 0 0 0 6.5px #5a4a38;
+  --t-title-bg: radial-gradient(ellipse 80% 60% at 50% 40%, #f5efe2 0%, #d6c9ad 75%);
+  --t-fog: 0.12;
+}
+
+/* —— Dark · Sharp Slate & Brass / Noir Ink —— */
+:root[data-kd-theme="dark"] {
+  --t-scheme: dark;
+  --t-well: #0d1117;
+  --t-well-paint: #0d1117;
+  --t-bar-bg: #161b22;
+  --t-bar-ink: #f5f2e9;
+  --t-bar-dim: #c9d3e3;
+  --t-bar-accent: #eab308;
+  --t-bar-rule: #6c7e99;
+  --t-surface: #0d1117;
+  --t-band: #161b22;
+  --t-panel: #21262d;
+  --t-panel-rule: #6c7e99;
+  --t-rule: #6c7e99;
+  --t-rule-w: 1.5px;
+  --t-radius: 6px;
+  --t-ctl-radius: 5px;
+  --t-ctl-w: 1.5px;
+  --t-shadow: -8px 0 20px rgba(0, 0, 0, 0.35);
+  --t-ink: #f5f2e9;
+  --t-dim: #c9d3e3;
+  --t-label: #c9d3e3;
+  --t-accent: #eab308;
+  --t-accent-2: #fde68a;
+  --t-glow: rgba(234, 179, 8, 0.35);
+  --t-font-ui: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --t-font-head: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --t-font-body: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --t-font-note: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --t-font-label: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --t-font-mono: "DM Mono", "IBM Plex Mono", ui-monospace, monospace;
+  --t-label-case: uppercase;
+  --t-label-track: 0.1em;
+  --t-head-track: 0.14em;
+  --t-btn-track: 0.04em;
+  --t-input-bg: #10151e;
+  --t-input-ink: #ffffff;
+  --t-input-rule: #8ea0bc;
+  --t-placeholder: #9aa8bf;
+  --t-focus: #eab308;
+  --t-btn-bg: #2a3445;
+  --t-btn-ink: #f5f2e9;
+  --t-btn-rule: #8ea0bc;
+  --t-btn-hover-bg: #3a4760;
+  --t-btn-hover-ink: #ffffff;
+  --t-on-bg: #eab308;
+  --t-on-ink: #111827;
+  --t-on-rule: #fde68a;
+  --t-primary-bg: #eab308;
+  --t-primary-ink: #111827;
+  --t-primary-rule: #fde68a;
+  --t-primary-hover-bg: #facc15;
+  --t-primary-shadow: 0 0 0 1px #111827, 0 3px 0 #a16207;
+  --t-disabled-bg: #161b22;
+  --t-disabled-ink: #b7c2d4;
+  --t-danger-ink: #fecaca;
+  --t-danger-rule: #e27a83;
+  --t-tag-bg: #eab308;
+  --t-tag-ink: #111827;
+  --t-panel-solid: #21262d;
+  --t-list-bg: #161b22;
+  --t-row-sel-bg: #3a3217;
+  --t-row-sel-ink: #fff4c2;
+  --t-row-bar: #eab308;
+  --t-num-bg: #334158;
+  --t-num-ink: #f5f2e9;
+  --t-num-sel-bg: #eab308;
+  --t-num-sel-ink: #111827;
+  --t-pill-bg: #3a3217;
+  --t-pill-ink: #fde68a;
+  --t-pill-rule: #eab308;
+  --t-lock-bg: #2b1d22;
+  --t-lock-rule: #e27a83;
+  --t-stage-frame: 0 0 0 1.5px #8ea0bc, 0 0 0 5px #161b22, 0 0 0 6.5px #425066;
+  --t-title-bg: radial-gradient(ellipse 80% 60% at 50% 40%, #21262d 0%, #0d1117 70%);
+  --t-fog: 0.25;
+}
+
+/* —— shared themed rules —— */
+:root[data-kd-theme] { color-scheme: var(--t-scheme); }
+:root[data-kd-theme] body:not(#kd-x),
+:root[data-kd-theme] body:not(#kd-x) #fit { background: var(--t-well-paint); }
+
+/* the chrome re-points the base colors, so every older rule inside it follows the theme */
+:root[data-kd-theme] body:not(#kd-x) :is(.kd-bar, .picker-card, .title-card, .play-band, .office-bar, .build-card, .record-card, .stmt-rail, .examine-list) {
+  --ink: var(--t-ink);
+  --dim: var(--t-dim);
+  --amber: var(--t-accent);
+  --amber-glow: var(--t-glow);
+  --neon: var(--t-accent-2);
+  --mono: var(--t-font-ui);
+  --type: var(--t-font-head);
+  --ctl-bg: var(--t-input-bg);
+  --ctl-ink: var(--t-input-ink);
+  --ctl-rule: var(--t-input-rule);
+  --btn-bg: var(--t-btn-bg);
+  --btn-ink: var(--t-btn-ink);
+  color: var(--t-ink);
+  font-family: var(--t-font-ui);
+}
+:root[data-kd-theme] body:not(#kd-x) :is(.kd-bar, .office-bar) {
+  --ink: var(--t-bar-ink);
+  --dim: var(--t-bar-dim);
+  color: var(--t-bar-ink);
+}
+
+/* surfaces */
+:root[data-kd-theme] body:not(#kd-x) .kd-bar { background: var(--t-bar-bg); border-bottom: var(--t-rule-w) solid var(--t-bar-rule); }
+:root[data-kd-theme] body:not(#kd-x) .kd-logo { color: var(--t-bar-dim); font-family: var(--t-font-ui); }
+:root[data-kd-theme] body:not(#kd-x) .kd-logo strong { color: var(--t-bar-accent); font-family: var(--t-font-head); letter-spacing: var(--t-head-track); }
+:root[data-kd-theme] body:not(#kd-x) .office-bar { background: var(--t-bar-bg); border-top: var(--t-rule-w) solid var(--t-bar-rule); }
+:root[data-kd-theme] body:not(#kd-x) .office-status { color: var(--t-bar-dim); font-family: var(--t-font-ui); }
+:root[data-kd-theme] body:not(#kd-x) .screen-play { background: var(--t-surface); }
+:root[data-kd-theme] body:not(#kd-x) .play-band { background: var(--t-band); border-top: var(--t-rule-w) solid var(--t-rule); }
+:root[data-kd-theme] body:not(#kd-x) .screen-title { background: var(--t-title-bg); }
+:root[data-kd-theme] body:not(#kd-x) .title-fog { opacity: var(--t-fog); }
+:root[data-kd-theme] body:not(#kd-x) :is(.build-card, .record-card, .title-card, .picker-card, .stmt-rail, .examine-list:not(.play-band .examine-list)) {
+  background: var(--t-panel);
+  border: var(--t-rule-w) solid var(--t-panel-rule);
+  border-radius: var(--t-radius);
+  box-shadow: var(--t-shadow);
+}
+:root[data-kd-theme] body:not(#kd-x) .title-h { color: var(--t-ink); text-shadow: none; font-family: var(--t-font-head); letter-spacing: var(--t-head-track); }
+:root[data-kd-theme] body:not(#kd-x) :is(.title-sub, .bc-kind, .bc-sub) { color: var(--t-accent-2); }
+:root[data-kd-theme] body:not(#kd-x) :is(.title-sku, .title-whisper, .title-hint, .record-hint, .bc-note, .bb-hint, .bb-status, .bc-zval, .examine-label, .pocket-label, .stmt-label) { color: var(--t-dim); }
+:root[data-kd-theme] body:not(#kd-x) .bb-status.is-bad { color: var(--t-danger-ink); }
+:root[data-kd-theme] body:not(#kd-x) .bc-note.is-warn { color: var(--t-accent-2); }
+:root[data-kd-theme] body:not(#kd-x) .bc-label {
+  color: var(--t-dim);
+  font-family: var(--t-font-label);
+  text-transform: var(--t-label-case);
+  letter-spacing: var(--t-label-track);
+  font-weight: 600;
+}
+:root[data-kd-theme] body:not(#kd-x) .bc-kind { font-family: var(--t-font-head); letter-spacing: var(--t-head-track); font-weight: 600; }
+:root[data-kd-theme] body:not(#kd-x) :is(.bc-foot) { border-top: var(--t-rule-w) solid var(--t-rule); }
+:root[data-kd-theme] body:not(#kd-x) :is(.bc-new) { border-color: var(--t-input-rule); }
+:root[data-kd-theme] body:not(#kd-x) .bc-pre { background: var(--t-input-bg); color: var(--t-input-ink); border-color: var(--t-input-rule); }
+:root[data-kd-theme] body:not(#kd-x) .bc-thumb { border-color: var(--t-input-rule); }
+:root[data-kd-theme] body:not(#kd-x) .bc-thumb.is-on { border-color: var(--t-focus); box-shadow: 0 0 0 2px var(--t-focus); }
+:root[data-kd-theme] body:not(#kd-x) .bb-tag { background: var(--t-tag-bg); color: var(--t-tag-ink); font-weight: 600; border-radius: var(--t-ctl-radius); }
+:root[data-kd-theme] body:not(#kd-x) .bc-shape-kind { color: var(--t-ink); }
+:root[data-kd-theme] body:not(#kd-x) .bc-shape-kind.is-skew { color: var(--t-accent); }
+:root[data-kd-theme] body:not(#kd-x) .bc-quad { color: var(--t-ink); font-family: "IBM Plex Mono", ui-monospace, monospace; }
+:root[data-kd-theme] body:not(#kd-x) .bc-check { color: var(--t-ink); }
+:root[data-kd-theme] body:not(#kd-x) .bc-check input { accent-color: var(--t-focus); width: 15px; height: 15px; }
+:root[data-kd-theme] body:not(#kd-x) .textbox {
+  background: var(--t-panel);
+  color: var(--t-ink);
+  border: var(--t-rule-w) solid var(--t-panel-rule);
+  border-radius: var(--t-radius);
+  font-family: var(--t-font-body);
+  box-shadow: var(--t-shadow);
+}
+:root[data-kd-theme] body:not(#kd-x) .textbox-name,
+:root[data-kd-theme] body:not(#kd-x) .textbox-next { color: var(--t-accent); }
+:root[data-kd-theme] body:not(#kd-x) .record-head h2 { font-family: var(--t-font-head); letter-spacing: var(--t-head-track); color: var(--t-ink); }
+:root[data-kd-theme] body:not(#kd-x) .record { background: rgba(13, 17, 23, 0.55); }
+
+/* inputs, selects, textareas */
+:root[data-kd-theme] body:not(#kd-x) :is(.bc-input, .bc-num, .bb-room, .new-case-input) {
+  background: var(--t-input-bg);
+  color: var(--t-input-ink);
+  border: var(--t-ctl-w) solid var(--t-input-rule);
+  border-radius: var(--t-ctl-radius);
+  font-family: var(--t-font-ui);
+  box-shadow: none;
+}
+:root[data-kd-theme] body:not(#kd-x) :is(.bc-input, .bc-num, .bb-room, .new-case-input):focus {
+  outline: 2px solid var(--t-focus);
+  outline-offset: 1px;
+  border-color: var(--t-focus);
+}
+:root[data-kd-theme] body:not(#kd-x) :is(.bc-input, .bc-num, .new-case-input)::placeholder { color: var(--t-placeholder); opacity: 1; }
+:root[data-kd-theme] body:not(#kd-x) :is(select, option, optgroup) { --ctl-bg: var(--t-input-bg); --ctl-ink: var(--t-input-ink); }
+
+/* secondary / ghost buttons and list buttons */
+:root[data-kd-theme] body:not(#kd-x) :is(.btn-ghost, .examine-list button, .record-list button, .stmt-list button) {
+  background: var(--t-btn-bg);
+  color: var(--t-btn-ink);
+  border: var(--t-ctl-w) solid var(--t-btn-rule);
+  border-radius: var(--t-ctl-radius);
+  font-family: var(--t-font-ui);
+  letter-spacing: var(--t-btn-track);
+  opacity: 1;
+}
+:root[data-kd-theme] body:not(#kd-x) :is(.btn-ghost, .examine-list button, .record-list button, .stmt-list button):is(:hover, :focus-visible):not(:disabled) {
+  background: var(--t-btn-hover-bg);
+  color: var(--t-btn-hover-ink);
+  border-color: var(--t-btn-rule);
+}
+:root[data-kd-theme] body:not(#kd-x) :is(.btn-ghost, .examine-list button, .record-list button, .stmt-list button):focus-visible { outline: 2px solid var(--t-focus); outline-offset: 2px; }
+:root[data-kd-theme] body:not(#kd-x) :is(.btn-ghost.is-on, .record-list button.is-on, .stmt-list button.is-on) {
+  background: var(--t-on-bg);
+  color: var(--t-on-ink);
+  border-color: var(--t-on-bg);
+  box-shadow: none;
+}
+:root[data-kd-theme] body:not(#kd-x) :is(.btn-ghost, .build-bar button):disabled {
+  background: var(--t-disabled-bg);
+  color: var(--t-disabled-ink);
+  border-style: dashed;
+  border-color: var(--t-btn-rule);
+  opacity: 1;
+}
+:root[data-kd-theme] body:not(#kd-x) .bc-del { color: var(--t-danger-ink); border-color: var(--t-danger-rule); }
+:root[data-kd-theme] body:not(#kd-x) .bc-del:hover { background: var(--t-danger-ink); color: var(--t-panel-solid, #ffffff); border-color: var(--t-danger-rule); }
+
+/* primary buttons */
+:root[data-kd-theme] body:not(#kd-x) :is(.btn-start, .deck-list button, .choice-row button) {
+  background: var(--t-primary-bg);
+  color: var(--t-primary-ink);
+  border: var(--t-ctl-w) solid var(--t-primary-rule);
+  border-radius: var(--t-ctl-radius);
+  box-shadow: var(--t-primary-shadow);
+  font-family: var(--t-font-ui);
+  font-weight: 600;
+}
+:root[data-kd-theme] body:not(#kd-x) :is(.btn-start, .deck-list button, .choice-row button):is(:hover, :focus-visible) {
+  background: var(--t-primary-hover-bg);
+  color: var(--t-primary-ink);
+}
+:root[data-kd-theme] body:not(#kd-x) :is(.btn-start, .deck-list button, .choice-row button):focus-visible { outline: 2px solid var(--t-focus); outline-offset: 2px; }

@@ -1,0 +1,18 @@
+{
+  "title": "Investigate Studio",
+  "sku": "smh.kd1",
+  "id": "smh.kd1",
+  "profile": "desk",
+  "width": 960,
+  "height": 720,
+  "debug": false,
+  "port": 43142,
+  "spawn": [
+    "python",
+    "prod\\kd1_sys\\server.py"
+  ],
+  "description": "Investigate Studio, the point-and-click game engine: a story-deck reader for point-and-click rooms and Phoenix Wright style testimony. Something Mattered Here.",
+  "producer_id": "smh",
+  "producer": "SMH",
+  "producer_chip": "smh"
+}
