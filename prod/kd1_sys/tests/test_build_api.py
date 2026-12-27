@@ -156,7 +156,7 @@ class BuildApi(unittest.TestCase):
         text = (self.deck / "evidence" / "brass-key.rosedoc" / "file.md").read_text("utf-8")
         self.assertIn("image: art/objects/brass-key.png", text)
         self.assertNotIn("bad key", text)
-        st, bad = self.req("POST", "/api/build/new", {"d": "scratch", "kind": "scene", "title": "x"})
+        st, bad = self.req("POST", "/api/build/new", {"d": "scratch", "kind": "widget", "title": "x"})
         self.assertEqual(st, 400)
         st, esc = self.req("POST", "/api/build/new", {"d": "scratch", "kind": "evidence", "title": "Esc",
                                                     "header": {"image": "../../outside.png"}})

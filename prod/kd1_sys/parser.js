@@ -28,6 +28,8 @@
   const CHOICE_RE = /^>\s*(.*?)\s*->\s*(.+)$/;
   const GET_RE = /^get\s+:?\s*([A-Za-z0-9][\w/-]*)$/i;
   const GOTO_RE = /^goto\s+(.+)$/i;
+  // a scene line that is only `end` (or `return`) ends the scene and goes back to the room
+  const END_RE = /^(end|return)$/i;
   const STMT_RE = /^(\d+)[.)]\s+(.+)$/;
   const PRESS_RE = /^press:\s*(.+)$/i;
   const PRESENT_RE = /^present:\s*([^:]+):\s*(.+)$/i;
@@ -102,6 +104,8 @@
     if (take) return { type: "take", slug: take[1] };
     const named = s.match(/^(scene|room|testimony)\s*:\s*([A-Za-z0-9][\w/-]*)$/i);
     if (named) return { type: named[1].toLowerCase(), slug: named[2] };
+    // `end` (also `return`): leave the scene, back to the room or testimony it was opened from
+    if (END_RE.test(s)) return { type: "end" };
     return { type: "unknown", raw: s };
   }
 
@@ -293,7 +297,7 @@
   }
 
   function isCommand(line) {
-    return CHOICE_RE.test(line) || GET_RE.test(line) || GOTO_RE.test(line) || isSpotLine(line) || !!parseEffect(line);
+    return CHOICE_RE.test(line) || GET_RE.test(line) || GOTO_RE.test(line) || END_RE.test(line) || isSpotLine(line) || !!parseEffect(line);
   }
 
   function parseScene(body) {
@@ -338,6 +342,10 @@
       const go = line.match(GOTO_RE);
       if (go) {
         beats.push({ type: "goto", target: parseTarget(go[1]) });
+        continue;
+      }
+      if (END_RE.test(line)) {
+        beats.push({ type: "end" });
         continue;
       }
       const sp = line.match(SPEAKER_RE);

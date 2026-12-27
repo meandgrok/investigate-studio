@@ -56,7 +56,7 @@ MAX_IMAGES = 4000
 MAX_POST = 12 * 1024 * 1024  # an uploaded PNG arrives as base64 JSON
 MAX_UPLOAD = 8 * 1024 * 1024
 MAX_PAGE = 256 * 1024
-NEW_KINDS = {"room": "rooms", "evidence": "evidence"}
+NEW_KINDS = {"room": "rooms", "evidence": "evidence", "scene": "scenes", "character": "cast"}
 
 STATIC = {
     "/": "index.html",
@@ -116,7 +116,38 @@ def read_rows(path: Path, key: str) -> list[dict[str, str]]:
     return rows
 
 
+STARTER_DECKS = ROM / "prod" / "starter-decks"
+
+
+def _ensure_starter_decks() -> None:
+    """Seed starter decks into prod/decks/ and store/decks.yaml on first run so user data stays outside the ROM archive."""
+    if DECKS_FILE.is_file():
+        return
+    if not STARTER_DECKS.is_dir():
+        return
+    DECKS_HOME.mkdir(parents=True, exist_ok=True)
+    STORE.mkdir(parents=True, exist_ok=True)
+    rows: list[str] = ["schema: smh.kd1.decks.v1", "sku: smh.kd1", "decks:"]
+    for src in sorted(STARTER_DECKS.iterdir()):
+        if not src.is_dir():
+            continue
+        dst = DECKS_HOME / src.name
+        if not dst.exists():
+            shutil.copytree(src, dst)
+        name = src.name.replace("-", " ").title()
+        if src.name == "missing-meow":
+            name = "The Missing Meow"
+        rows += [
+            f"- id: {src.name}",
+            f"  name: {name}",
+            f"  path: prod/decks/{src.name}",
+        ]
+    if len(rows) > 3:
+        DECKS_FILE.write_text("\n".join(rows) + "\n", encoding="utf-8")
+
+
 def deck_rows() -> list[dict[str, str]]:
+    _ensure_starter_decks()
     return [r for r in read_rows(DECKS_FILE, "decks") if r.get("id")]
 
 
@@ -388,6 +419,10 @@ def new_package(root: Path, kind: str, title: str, slug: str = "", body: str = "
             lines.append(k + ": " + v)
     lines += ["---", ""]
     body = str(body or "").replace("\r\n", "\n").replace("\r", "\n").replace("\ufeff", "")[:MAX_PAGE]
+    if kind == "character" and not any(ln.startswith("name: ") for ln in lines):
+        lines.insert(3, "name: " + yq(title))
+    if kind == "evidence" and is_starter_text(body):
+        body = ""  # the starter room's "Nothing here yet…" look line is not an item description
     page = "\n".join(lines) + "\n" + body.strip("\n") + ("\n" if body.strip() else "")
     mint_package(folder, title, page)
     rel = folder.resolve().relative_to(root.resolve()).as_posix()
@@ -676,7 +711,38 @@ def restore_scene(root: Path, slug: str, prev: str, sha: str) -> dict[str, Any]:
     return {"ok": True, "slug": slug, "sha": hashlib.sha1(data).hexdigest()}
 
 
-def save_upload(root: Path, name: str, b64: str, kind: str = "objects") -> dict[str, Any]:
+PORTRAIT_EXTS = (".png", ".webp", ".jpg", ".jpeg")
+MOOD_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
+
+
+def save_portrait(root: Path, slug: str, mood: str, data: bytes, ext: str) -> dict[str, Any]:
+    """A character portrait: art/chars/<slug>.<ext>, or a mood portrait art/chars/<slug>.<mood>.<ext>.
+    Uploading again replaces it (other extensions of the same portrait are removed so the new one wins)."""
+    slug = str(slug or "").strip()
+    mood = str(mood or "").strip().lower()
+    if not SLUG_RE.match(slug):
+        return {"ok": False, "code": 400, "error": "pick a character first"}
+    folder = find_package(root, slug)
+    if folder is None or folder.parent.name.lower() != "cast":
+        return {"ok": False, "code": 404, "error": "no such character"}
+    if mood and not MOOD_RE.match(mood):
+        return {"ok": False, "code": 400, "error": "mood is one lowercase word, like happy"}
+    stem = slug + ("." + mood if mood else "")
+    art = root / "art" / "chars"
+    target = art / (stem + ext)
+    atomic_write(target, data)
+    for other in PORTRAIT_EXTS:
+        old = art / (stem + other)
+        if other != ext and old.is_file():
+            try:
+                old.unlink()
+            except OSError:
+                pass
+    rel = target.resolve().relative_to(root.resolve()).as_posix()
+    return {"ok": True, "path": rel, "m": int(target.stat().st_mtime), "slug": slug, "mood": mood}
+
+
+def save_upload(root: Path, name: str, b64: str, kind: str = "objects", slug: str = "", mood: str = "") -> dict[str, Any]:
     try:
         data = base64.b64decode(str(b64 or "").split(",")[-1], validate=True)
     except (ValueError, TypeError):
@@ -686,11 +752,16 @@ def save_upload(root: Path, name: str, b64: str, kind: str = "objects") -> dict[
     ext = image_kind(data)
     if not ext:
         return {"ok": False, "code": 415, "error": "PNG, WebP or JPG only"}
+    if kind == "chars":
+        return save_portrait(root, slug, mood, data, ext)
     stem = slugify(Path(str(name or "object")).stem)
+    if kind == "scenes":
+        # bg- keeps an upload from quietly becoming another scene's art/scenes/<slug>.png
+        stem = stem if stem.startswith("bg-") else "bg-" + stem
     if kind == "rooms":
         # bg- keeps an upload from quietly becoming another room's art/rooms/<slug>.png
         stem = stem if stem.startswith("bg-") else "bg-" + stem
-    folder = root / "art" / ("rooms" if kind == "rooms" else "objects")
+    folder = root / "art" / (kind if kind in ("rooms", "scenes") else "objects")
     pick, n = stem, 2
     while True:
         target = folder / (pick + ext)
@@ -704,6 +775,411 @@ def save_upload(root: Path, name: str, b64: str, kind: str = "objects") -> dict[
         atomic_write(target, data)
     rel = target.resolve().relative_to(root.resolve()).as_posix()
     return {"ok": True, "path": rel, "m": int(target.stat().st_mtime)}
+
+
+# —— Objects & Rooms manager ——
+# Build-only manager: edit an evidence card (title, image:, description), rename a room,
+# and delete an evidence card nothing uses. Same rules as the other build writes:
+# loopback + X-KD1-Build, UTF-8 without BOM, temp file + os.replace, sha check.
+
+STARTER_TEXT = "Nothing here yet. Press Build to make this room."
+
+
+def is_starter_text(text: str) -> bool:
+    return " ".join(str(text or "").split()).rstrip(".").lower() == STARTER_TEXT.rstrip(".").lower()
+
+
+def _page_parts(folder: Path) -> tuple[Path, bytes, str, bool]:
+    page = folder / "file.md"
+    raw_bytes = page.read_bytes()
+    raw = raw_bytes.decode("utf-8-sig")
+    return page, raw_bytes, raw.replace("\r\n", "\n"), "\r\n" in raw
+
+
+def _rewrite_head(norm: str, head: str, changes: dict[str, str | None], quote: set[str]) -> str:
+    """Set or drop (None) flat frontmatter keys, leaving every other line as written."""
+    out: list[str] = []
+    done: set[str] = set()
+    for line in head.split("\n"):
+        key = line.split(":", 1)[0].strip() if (":" in line and line[:1] not in " \t-#") else ""
+        if key in changes:
+            if key in done:
+                continue
+            done.add(key)
+            if changes[key] is None:
+                continue
+            out.append(key + ": " + (yq(changes[key]) if key in quote else str(changes[key])))
+            continue
+        out.append(line)
+    for key, val in changes.items():
+        if key not in done and val is not None:
+            out.append(key + ": " + (yq(val) if key in quote else str(val)))
+    end = norm.find("\n---\n", 4)
+    return "---\n" + "\n".join(out) + norm[end:]
+
+
+def _finish(folder: Path, page: Path, text: str, crlf: bool, raw_bytes: bytes, current: str, slug: str) -> dict[str, Any]:
+    data = text_bytes(text, crlf)
+    if data == raw_bytes:
+        return {"ok": True, "slug": slug, "sha": current, "changed": False}
+    atomic_write(page, data)
+    touch_rosedoc(folder)
+    return {"ok": True, "slug": slug, "sha": hashlib.sha1(data).hexdigest(), "changed": True}
+
+
+def _retitle_rosedoc(folder: Path, title: str) -> None:
+    """Keep the package's own title: in step with the page title (DATBOX shows it)."""
+    meta = folder / "rosedoc.yaml"
+    try:
+        raw = meta.read_bytes().decode("utf-8-sig")
+    except OSError:
+        return
+    if not re.search(r"(?m)^title:.*$", raw):
+        return
+    new = re.sub(r"(?m)^title:.*$", lambda _m: "title: " + yq(title), raw, count=1)
+    if new != raw:
+        atomic_write(meta, text_bytes(new, "\r\n" in raw))
+
+
+def save_evidence(root: Path, slug: str, doc: dict[str, Any]) -> dict[str, Any]:
+    """Edit an existing evidence card. Keys present in doc are changed: title, image ("" clears), body."""
+    if not SLUG_RE.match(slug or ""):
+        return {"ok": False, "code": 400, "error": "bad slug"}
+    folder = find_package(root, slug)
+    if folder is None:
+        return {"ok": False, "code": 404, "error": "no such item"}
+    page, raw_bytes, norm, crlf = _page_parts(folder)
+    current = hashlib.sha1(raw_bytes).hexdigest()
+    sha = str(doc.get("sha") or "")
+    if sha and sha != current:
+        return {"ok": False, "code": 409, "error": "changed on disk", "sha": current}
+    head, _body = split_page(norm)
+    if head is None or flat_fields(head).get("kind", "").strip().lower() != "evidence":
+        return {"ok": False, "code": 400, "error": "not an evidence card"}
+    changes: dict[str, str | None] = {}
+    if "title" in doc:
+        title = " ".join(str(doc.get("title") or "").split())[:120]
+        if not title:
+            return {"ok": False, "code": 400, "error": "needs a name"}
+        changes["title"] = title
+    if "image" in doc:
+        image = " ".join(str(doc.get("image") or "").split())
+        if image and not _art_ok(root, image):
+            return {"ok": False, "code": 400, "error": "no such picture in the deck"}
+        changes["image"] = image or None
+    text = _rewrite_head(norm, head, changes, {"title"}) if changes else norm
+    if "body" in doc:
+        new_body = str(doc.get("body") or "").replace("\r\n", "\n").replace("\r", "\n").replace("\ufeff", "")
+        if len(new_body) > MAX_PAGE:
+            return {"ok": False, "code": 413, "error": "page too big"}
+        new_body = new_body.strip("\n")
+        text = text[: text.find("\n---\n", 4) + 5] + "\n" + new_body + ("\n" if new_body else "")
+    out = _finish(folder, page, text, crlf, raw_bytes, current, slug)
+    if "title" in changes and out.get("changed"):
+        _retitle_rosedoc(folder, str(changes["title"]))
+    out.pop("changed", None)
+    return out
+
+
+def rename_room(root: Path, slug: str, title: str, sha: str) -> dict[str, Any]:
+    """Change a room's title: only. Body and every other frontmatter line untouched."""
+    if not SLUG_RE.match(slug or ""):
+        return {"ok": False, "code": 400, "error": "bad slug"}
+    title = " ".join(str(title or "").split())[:120]
+    if not title:
+        return {"ok": False, "code": 400, "error": "needs a title"}
+    folder = find_package(root, slug)
+    if folder is None:
+        return {"ok": False, "code": 404, "error": "no such room"}
+    page, raw_bytes, norm, crlf = _page_parts(folder)
+    current = hashlib.sha1(raw_bytes).hexdigest()
+    if sha and sha != current:
+        return {"ok": False, "code": 409, "error": "changed on disk", "sha": current}
+    head, _body = split_page(norm)
+    if head is None or flat_fields(head).get("kind", "").strip().lower() != "room":
+        return {"ok": False, "code": 400, "error": "not a room page"}
+    out = _finish(folder, page, _rewrite_head(norm, head, {"title": title}, {"title"}), crlf, raw_bytes, current, slug)
+    if out.get("changed"):
+        _retitle_rosedoc(folder, title)
+    out.pop("changed", None)
+    return out
+
+
+_SPOT_RE = re.compile(r"^(hotspot|object|cork)\s+(\S.*?)\s*(?:\((-?\d+)\s*,\s*(-?\d+)\s+(\d+)x(\d+)\))?\s*(?:->\s*(.+))?$", re.I)
+_SUB_RE = re.compile(r"^[ \t]+([a-z][a-z0-9_-]*)\s*:[ \t]?(.*)$", re.I)
+_GET_RE = re.compile(r"^get\s+:?\s*([A-Za-z0-9][\w/-]*)$", re.I)
+_PIN_RE = re.compile(r"^(?:pin|unpin)\s*:?\s+([A-Za-z0-9][\w-]*)", re.I)
+_STRING_RE = re.compile(r"^(?:string|unstring)\s*:?\s+([A-Za-z0-9][\w-]*)\s+([A-Za-z0-9][\w-]*)", re.I)
+_PRESENT_RE = re.compile(r"^present:\s*([^:]+):", re.I)
+_CHOICE_RE = re.compile(r"^>\s*(.*?)\s*->\s*(.+)$")
+
+
+def _given_slug(raw: str) -> str:
+    """The evidence slug a target hands over (get / take), else ""."""
+    s = str(raw or "").strip()
+    m = re.match(r"^(?:get|take)\s*:?\s*([A-Za-z0-9][\w/-]*)$", s, re.I)
+    return m.group(1) if m else ""
+
+
+def evidence_refs(root: Path, slug: str) -> list[dict[str, str]]:
+    """Everywhere the deck uses this evidence slug: room spots (placed / given / needed),
+    scene get lines and pins, testimony present:."""
+    refs: list[dict[str, str]] = []
+    want = slug.lower()
+
+    def add(where: str, pslug: str, title: str, spot: str, index: str, how: str) -> None:
+        refs.append({"where": where, "slug": pslug, "title": title, "spot": spot, "index": index, "how": how})
+
+    for folder in iter_packages(root):
+        try:
+            raw = (folder / "file.md").read_text(encoding="utf-8-sig").replace("\r\n", "\n")
+        except OSError:
+            continue
+        head, body = split_page(raw)
+        fields = flat_fields(head or "")
+        kind = fields.get("kind", "").strip().lower()
+        pslug = folder.name[: -len(".rosedoc")]
+        title = fields.get("title") or pslug
+        if kind == "room":
+            last: dict[str, Any] | None = None
+            idx = -1
+            for line in body.split("\n"):
+                t = line.strip()
+                if last is not None and t and not t.startswith("#") and not _SPOT_RE.match(t):
+                    sub = _SUB_RE.match(line)
+                    if sub:
+                        if sub.group(1).lower() == "needs" and sub.group(2).strip().lower() == want:
+                            add("room", pslug, title, last["name"], str(last["i"]), "needed")
+                        pin = _PIN_RE.match(t)
+                        if pin and pin.group(1).lower() == want:
+                            add("room", pslug, title, last["name"], str(last["i"]), "pin")
+                        continue
+                m = _SPOT_RE.match(t) if t and not t.startswith("#") else None
+                if not m or (m.group(7) is None and m.group(1).lower() != "cork"):
+                    last = None
+                    if not t or t.startswith("#"):
+                        continue
+                    pin = _PIN_RE.match(t)
+                    st = _STRING_RE.match(t)
+                    if (pin and pin.group(1).lower() == want) or (st and want in (st.group(1).lower(), st.group(2).lower())):
+                        add("room", pslug, title, "", "", "pin")
+                    g = _GET_RE.match(t)
+                    if g and g.group(1).lower() == want:
+                        add("room", pslug, title, "", "", "given")
+                    continue
+                idx += 1
+                last = {"name": m.group(2).strip(), "i": idx}
+                if _given_slug(m.group(7) or "").lower() == want:
+                    add("room", pslug, title, last["name"], str(idx),
+                        "placed" if m.group(1).lower() == "object" else "given")
+        elif kind in ("scene", "testimony", "case"):
+            for line in body.split("\n"):
+                t = line.strip()
+                hit = ""
+                g = _GET_RE.match(t)
+                if g and g.group(1).lower() == want:
+                    hit = "given"
+                pin = _PIN_RE.match(t)
+                st = _STRING_RE.match(t)
+                if (pin and pin.group(1).lower() == want) or (st and want in (st.group(1).lower(), st.group(2).lower())):
+                    hit = "pin"
+                pr = _PRESENT_RE.match(t)
+                if pr and pr.group(1).strip().lower() == want:
+                    hit = "present"
+                ch = _CHOICE_RE.match(t)
+                if ch and _given_slug(ch.group(2)).lower() == want:
+                    hit = "given"
+                if hit:
+                    add(kind, pslug, title, "", "", hit)
+        elif kind == "evidence" and pslug != slug:
+            if str(fields.get("needs") or "").strip().lower() == want:
+                add("evidence", pslug, title, "", "", "needed")
+    return refs
+
+
+def delete_evidence(root: Path, slug: str) -> dict[str, Any]:
+    """Delete an evidence card only when nothing in the deck uses it."""
+    if not SLUG_RE.match(slug or ""):
+        return {"ok": False, "code": 400, "error": "bad slug"}
+    folder = find_package(root, slug)
+    if folder is None:
+        return {"ok": False, "code": 404, "error": "no such item"}
+    raw = (folder / "file.md").read_text(encoding="utf-8-sig").replace("\r\n", "\n")
+    head, _b = split_page(raw)
+    if head is None or flat_fields(head).get("kind", "").strip().lower() != "evidence":
+        return {"ok": False, "code": 400, "error": "not an evidence card"}
+    if folder.parent.name.lower() != "evidence":
+        return {"ok": False, "code": 400, "error": "not in evidence/"}
+    refs = evidence_refs(root, slug)
+    if refs:
+        return {"ok": False, "code": 409, "error": "still used", "refs": refs}
+    import shutil
+    shutil.rmtree(folder)
+    return {"ok": True, "slug": slug}
+
+
+# —— Scenes & Cast manager ——
+# Build-only: save a scene (title, ending, background, body) or a character (name, profile),
+# and delete a scene or character nothing points at. Same guards as the other build writes.
+
+SCENE_BG_KEY = "background"
+
+
+def _kind_folder(folder: Path, kind: str, where: str) -> bool:
+    return folder.parent.name.lower() == where
+
+
+def save_scene(root: Path, slug: str, doc: dict[str, Any]) -> dict[str, Any]:
+    """Save a scene. Keys present change: title, ending ("win" / "lose" / ""), background ("" clears), body."""
+    if not SLUG_RE.match(slug or ""):
+        return {"ok": False, "code": 400, "error": "bad slug"}
+    folder = find_package(root, slug)
+    if folder is None:
+        return {"ok": False, "code": 404, "error": "no such scene"}
+    page, raw_bytes, norm, crlf = _page_parts(folder)
+    current = hashlib.sha1(raw_bytes).hexdigest()
+    sha = str(doc.get("sha") or "")
+    if sha and sha != current:
+        return {"ok": False, "code": 409, "error": "changed on disk", "sha": current}
+    head, _body = split_page(norm)
+    if head is None or flat_fields(head).get("kind", "").strip().lower() != "scene":
+        return {"ok": False, "code": 400, "error": "not a scene page"}
+    changes: dict[str, str | None] = {}
+    if "title" in doc:
+        title = " ".join(str(doc.get("title") or "").split())[:120]
+        if not title:
+            return {"ok": False, "code": 400, "error": "needs a title"}
+        changes["title"] = title
+    if "ending" in doc:
+        ending = str(doc.get("ending") or "").strip().lower()
+        if ending not in ("", "win", "lose"):
+            return {"ok": False, "code": 400, "error": "ending is win, lose or empty"}
+        changes["ending"] = ending or None
+    if "background" in doc:
+        bg = " ".join(str(doc.get("background") or "").split())
+        if bg and not _art_ok(root, bg):
+            return {"ok": False, "code": 400, "error": "no such picture in the deck"}
+        changes[SCENE_BG_KEY] = bg or None
+    text = _rewrite_head(norm, head, changes, {"title"}) if changes else norm
+    if "body" in doc:
+        new_body = str(doc.get("body") or "").replace("\r\n", "\n").replace("\r", "\n").replace("\ufeff", "")
+        if len(new_body) > MAX_PAGE:
+            return {"ok": False, "code": 413, "error": "page too big"}
+        new_body = new_body.strip("\n")
+        text = text[: text.find("\n---\n", 4) + 5] + "\n" + new_body + ("\n" if new_body else "")
+    out = _finish(folder, page, text, crlf, raw_bytes, current, slug)
+    if "title" in changes and out.get("changed"):
+        _retitle_rosedoc(folder, str(changes["title"]))
+    out.pop("changed", None)
+    return out
+
+
+def save_character(root: Path, slug: str, doc: dict[str, Any]) -> dict[str, Any]:
+    """Save a character: name (title follows it) and profile body. Portraits are files in art/chars/."""
+    if not SLUG_RE.match(slug or ""):
+        return {"ok": False, "code": 400, "error": "bad slug"}
+    folder = find_package(root, slug)
+    if folder is None:
+        return {"ok": False, "code": 404, "error": "no such character"}
+    page, raw_bytes, norm, crlf = _page_parts(folder)
+    current = hashlib.sha1(raw_bytes).hexdigest()
+    sha = str(doc.get("sha") or "")
+    if sha and sha != current:
+        return {"ok": False, "code": 409, "error": "changed on disk", "sha": current}
+    head, _body = split_page(norm)
+    if head is None or flat_fields(head).get("kind", "").strip().lower() != "character":
+        return {"ok": False, "code": 400, "error": "not a character page"}
+    changes: dict[str, str | None] = {}
+    if "name" in doc:
+        name = " ".join(str(doc.get("name") or "").split())[:120]
+        if not name:
+            return {"ok": False, "code": 400, "error": "needs a name"}
+        changes["name"] = name
+        changes["title"] = name
+    text = _rewrite_head(norm, head, changes, {"title", "name"}) if changes else norm
+    if "body" in doc:
+        new_body = str(doc.get("body") or "").replace("\r\n", "\n").replace("\r", "\n").replace("\ufeff", "")
+        if len(new_body) > MAX_PAGE:
+            return {"ok": False, "code": 413, "error": "page too big"}
+        new_body = new_body.strip("\n")
+        text = text[: text.find("\n---\n", 4) + 5] + "\n" + new_body + ("\n" if new_body else "")
+    out = _finish(folder, page, text, crlf, raw_bytes, current, slug)
+    if "title" in changes and out.get("changed"):
+        _retitle_rosedoc(folder, str(changes["title"]))
+    out.pop("changed", None)
+    return out
+
+
+def _target_slug(raw: str, kind: str) -> str:
+    m = re.match(r"^" + kind + r"\s*:\s*([A-Za-z0-9][\w-]*)", str(raw or "").strip(), re.I)
+    return m.group(1).lower() if m else ""
+
+
+def package_refs(root: Path, slug: str, kind: str) -> list[dict[str, str]]:
+    """Where the deck points at a scene (scene:slug) or speaks as a character (its name or slug)."""
+    refs: list[dict[str, str]] = []
+    names = {slug.lower()}
+    if kind == "character":
+        folder = find_package(root, slug)
+        if folder is not None:
+            f = flat_fields(split_page((folder / "file.md").read_text(encoding="utf-8-sig").replace("\r\n", "\n"))[0] or "")
+            for k in ("name", "title"):
+                if f.get(k):
+                    names.add(f[k].strip().lower())
+    link_re = re.compile(r"(?:->|:)\s*scene\s*:\s*" + re.escape(slug) + r"\b", re.I)
+    start_re = re.compile(r"^scene\s*:\s*" + re.escape(slug) + r"\s*$", re.I)
+    for other in iter_packages(root):
+        oslug = other.name[: -len(".rosedoc")]
+        if oslug == slug:
+            continue
+        raw = (other / "file.md").read_text(encoding="utf-8-sig").replace("\r\n", "\n")
+        head, body = split_page(raw)
+        fields = flat_fields(head or "")
+        okind = fields.get("kind", "").strip().lower()
+        where = {"room": "Room", "scene": "Scene", "testimony": "Testimony", "case": "Case"}.get(okind, okind or "Card")
+        title = fields.get("title") or oslug
+        hit = False
+        if kind == "scene":
+            if link_re.search(body):
+                hit = True
+            for k in ("start", "gameover"):
+                if start_re.match(fields.get(k, "").strip()):
+                    hit = True
+        else:
+            if okind == "scene":
+                beats = body.split("\n")
+                for ln in beats:
+                    t = ln.strip()
+                    m = re.match(r"^(.+?)\s+([a-z][a-z0-9_-]*)$", t)
+                    if m and m.group(1).strip().lower() in names:
+                        hit = True
+            if okind == "testimony" and str(fields.get("speaker") or fields.get("name") or "").strip().lower() in names:
+                hit = True
+        if hit:
+            refs.append({"kind": okind, "slug": oslug, "title": where + " · " + title})
+    return refs
+
+
+def delete_package(root: Path, slug: str, kind: str) -> dict[str, Any]:
+    """Delete a scene or character only when nothing in the deck points at it / speaks as it."""
+    where = "scenes" if kind == "scene" else "cast"
+    if not SLUG_RE.match(slug or ""):
+        return {"ok": False, "code": 400, "error": "bad slug"}
+    folder = find_package(root, slug)
+    if folder is None:
+        return {"ok": False, "code": 404, "error": "no such " + kind}
+    raw = (folder / "file.md").read_text(encoding="utf-8-sig").replace("\r\n", "\n")
+    head, _b = split_page(raw)
+    if head is None or flat_fields(head).get("kind", "").strip().lower() != kind:
+        return {"ok": False, "code": 400, "error": "not a " + kind + " page"}
+    if folder.parent.name.lower() != where:
+        return {"ok": False, "code": 400, "error": "not in " + where + "/"}
+    refs = package_refs(root, slug, kind)
+    if refs:
+        return {"ok": False, "code": 409, "error": "still used", "refs": refs}
+    import shutil
+    shutil.rmtree(folder)
+    return {"ok": True, "slug": slug}
 
 
 def list_decks() -> list[dict[str, str]]:
@@ -857,12 +1333,28 @@ def do_POST(self: "Handler") -> None:
             out = new_package(root, str(doc.get("kind") or ""), str(doc.get("title") or ""),
                               str(doc.get("slug") or ""), str(doc.get("body") or ""), hdr)
         elif path == "/api/build/upload":
+            ukind = str(doc.get("kind") or "objects")
             out = save_upload(root, str(doc.get("name") or ""), str(doc.get("data") or ""),
-                              "rooms" if doc.get("kind") == "rooms" else "objects")
+                              ukind if ukind in ("rooms", "scenes", "chars") else "objects",
+                              str(doc.get("slug") or ""), str(doc.get("mood") or ""))
         elif path == "/api/build/room-header":
             st = doc.get("set") if isinstance(doc.get("set"), dict) else {}
             un = doc.get("unset") if isinstance(doc.get("unset"), list) else []
             out = save_room_header(root, str(doc.get("slug") or ""), st, un, str(doc.get("sha") or ""))
+        elif path == "/api/build/evidence":
+            out = save_evidence(root, str(doc.get("slug") or ""), doc)
+        elif path == "/api/build/evidence-delete":
+            out = delete_evidence(root, str(doc.get("slug") or ""))
+        elif path == "/api/build/room-title":
+            out = rename_room(root, str(doc.get("slug") or ""), str(doc.get("title") or ""), str(doc.get("sha") or ""))
+        elif path == "/api/build/scene":
+            out = save_scene(root, str(doc.get("slug") or ""), doc)
+        elif path == "/api/build/character":
+            out = save_character(root, str(doc.get("slug") or ""), doc)
+        elif path == "/api/build/scene-delete":
+            out = delete_package(root, str(doc.get("slug") or ""), "scene")
+        elif path == "/api/build/character-delete":
+            out = delete_package(root, str(doc.get("slug") or ""), "character")
         elif path == "/api/build/scene-lines":
             if doc.get("restore") is not None:
                 out = restore_scene(root, str(doc.get("slug") or ""), str(doc.get("restore") or ""), str(doc.get("sha") or ""))

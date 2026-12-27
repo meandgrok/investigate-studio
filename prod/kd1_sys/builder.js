@@ -257,6 +257,7 @@
   }
 
   async function enter(slug) {
+    if (M.on && B.on) closeMgr(false);
     if (!B.on) {
       B.on = true;
       $("screenPlay").classList.add("is-building");
@@ -282,6 +283,15 @@
     B.on = false;
     B.drag = null;
     B.panel = "";
+    if (M.on) {
+      M.on = false;
+      M.form = "";
+      M.confirm = false;
+      $("screenPlay").classList.remove("is-mgr");
+      $("buildZones").hidden = false;
+      const mb = $("buildMgr");
+      if (mb) { mb.hidden = true; mb.innerHTML = ""; }
+    }
     $("screenPlay").classList.remove("is-building");
     $("artboard").classList.remove("is-studio");
     STUDIO_PARTS.forEach((id) => { $(id).hidden = true; });
@@ -941,8 +951,25 @@
       }));
       if (act === "take") box.appendChild(el("p", { class: "bc-note", text: "In play it leaves the room and goes in your pocket (and your Evidence)." }));
     } else if (act === "scene" || act === "testimony") {
-      const pick = el("select", { id: "bScene", class: "bc-input", onchange: (e) => { t.slug = e.target.value; save(); renderAll(); } }, options(packsOf(act), t.slug));
+      const sceneOpts = options(packsOf(act), t.slug).concat(act === "scene" ? [el("option", { value: "__new", text: "＋ New scene…" })] : []);
+      const pick = el("select", { id: "bScene", class: "bc-input", onchange: (e) => {
+        if (e.target.value === "__new") { B.form = "newscene"; renderCard(); return; }
+        t.slug = e.target.value; save(); renderAll();
+      } }, sceneOpts);
       box.appendChild(row(act === "scene" ? "Scene" : "Testimony", [pick]));
+      if (act === "scene" && t.slug && loaded().indexed.bySlug[t.slug]) box.appendChild(el("button", {
+        type: "button", id: "bEditScene", class: "btn-ghost bc-wide", text: "Edit scene dialogue →",
+        title: "Open this scene in Scenes & Cast", onclick: () => openSC("scenes", t.slug) }));
+      if (act === "scene" && B.form === "newscene") box.appendChild(newForm("New scene title", "", async (title) => {
+        const slug = await newPackageOf("scene", title, "");
+        if (!slug) return;
+        sp.target = { type: "scene", slug };
+        B.form = "";
+        save();
+        await settle();
+        await openSC("scenes", slug);
+        status("new scene " + slug + " ✓ · write its dialogue, then Save Scene");
+      }));
     }
   }
 
@@ -1092,6 +1119,7 @@
   function closeRoomForm() {
     if (B.form === "barroom") { B.form = ""; renderBar(); const b = $("bAddRoom"); if (b) b.focus(); return true; }
     if (B.form === "room") { B.form = ""; renderCard(); const s = $("bRoom"); if (s) s.focus(); return true; }
+    if (B.form === "newscene") { B.form = ""; renderCard(); const s = $("bScene"); if (s) s.focus(); return true; }
     return false;
   }
 
@@ -1478,6 +1506,16 @@
     });
     if (B.panel === "bg") bg.classList.add("is-on");
     bar.appendChild(bg);
+    const mg = tool("bMgrBtn", "Objects & Rooms", "Every item and room in the case, including items not on a scene", () => {
+      if (M.on && !scMode()) closeMgr(true); else openMgr();
+    });
+    if (M.on && !scMode()) mg.classList.add("is-on");
+    bar.appendChild(mg);
+    const scb = tool("bSCBtn", "Scenes & Cast", "Every scene's dialogue and every character's portraits", () => {
+      if (scMode()) closeMgr(true); else { if (M.on) M.mode = ""; openSC(); }
+    });
+    if (scMode()) scb.classList.add("is-on");
+    bar.appendChild(scb);
     bar.appendChild(tool("bUndo", "↶ Undo", "Ctrl+Z", undo, { disabled: !B.undo.length }));
   }
 
@@ -1571,7 +1609,8 @@
   function renderAll() {
     if (!B.on) return;
     renderStage();
-    renderCard();
+    if (scMode()) renderSC(); else renderMgr();
+    if (scMode()) renderSCCard(); else { $("buildCard").classList.remove("sc-card"); if (M.on) renderMgrCard(); else renderCard(); }
     renderZones();
     renderTools();
     renderHint();
@@ -1654,8 +1693,26 @@
       const mod = e.ctrlKey || e.metaKey;
       if (mod && (e.key === "b" || e.key === "B")) { e.preventDefault(); exit(false); return; }
       if (e.key === "Escape" && closeRoomForm()) { e.preventDefault(); return; }
+      if (e.key === "Escape" && M.on && M.form) { e.preventDefault(); M.form = ""; renderMgr(); return; }
+      if (e.key === "Escape" && scMode() && SC.form) { e.preventDefault(); SC.form = ""; renderMgr(); return; }
       if (typing) {
         if (e.key === "Escape") e.target.blur();
+        return;
+      }
+      if (scMode()) {
+        if (e.key === "Escape") {
+          if (SC.confirm) { SC.confirm = false; renderSCCard(); }
+          else if (SC.pick) { SC.pick = ""; renderSCCard(); }
+          else closeMgr(true);
+        }
+        return;
+      }
+      if (M.on) {
+        if (e.key === "Escape") {
+          if (M.confirm) { M.confirm = false; renderMgrCard(); }
+          else if (M.form) { M.form = ""; renderMgr(); }
+          else closeMgr(true);
+        }
         return;
       }
       if (mod && (e.key === "z" || e.key === "Z")) { e.preventDefault(); undo(); return; }
@@ -1679,6 +1736,1339 @@
         saveSoon();
       }
     });
+  }
+
+  /* —— Objects & Rooms manager (Build only) ——
+     Swaps the main stage area for a grid of every evidence card / room. The docked right
+     sidebar edits the picked one. Writes go through /api/build/evidence, evidence-delete, room-title. */
+
+  const M = { on: false, tab: "objects", sel: "", form: "", confirm: false, back: "", spot: -1 };
+
+  const STARTER_TEXT = "Nothing here yet. Press Build to make this room.";
+
+  function mgrRefs(slug) {
+    const want = String(slug || "").toLowerCase();
+    const given = [];
+    const needed = [];
+    const other = [];
+    let placed = false;
+    const idx = loaded().indexed;
+    const all = idx.packages || [];
+    const isGiven = (t) => !!t && (t.type === "get" || t.type === "take") && String(t.slug || "").toLowerCase() === want;
+    all.forEach((p) => {
+      if (p.kind === "room") {
+        const spots = spotsFrom(p.body || "", p);
+        spots.forEach((sp, i) => {
+          const ref = { room: p.slug, roomTitle: p.title, spot: sp.name, index: i };
+          if (isGiven(sp.target)) {
+            if (sp.kind === "object") placed = true;
+            given.push(Object.assign({ jump: true }, ref));
+          }
+          if (sp.needs && String(sp.needs).toLowerCase() === want) needed.push(Object.assign({ jump: true }, ref));
+        });
+        String(p.body || "").split("\n").forEach((line) => {
+          const g = line.trim().match(/^get\s+:?\s*([A-Za-z0-9][\w/-]*)$/i);
+          if (g && g[1].toLowerCase() === want) given.push({ room: p.slug, roomTitle: p.title, spot: "", jump: false });
+        });
+      } else if (p.kind === "scene") {
+        String(p.body || "").split("\n").forEach((line) => {
+          const t = line.trim();
+          const g = t.match(/^get\s+:?\s*([A-Za-z0-9][\w/-]*)$/i);
+          const ch = t.match(/^>\s*.*?\s*->\s*(?:get|take)\s*:?\s*([A-Za-z0-9][\w/-]*)$/i);
+          if ((g && g[1].toLowerCase() === want) || (ch && ch[1].toLowerCase() === want)) {
+            given.push({ room: "", roomTitle: "Scene · " + p.title, spot: "", jump: false });
+          }
+        });
+      } else if (p.kind === "testimony") {
+        String(p.body || "").split("\n").forEach((line) => {
+          const pr = line.trim().match(/^present:\s*([^:]+):/i);
+          if (pr && pr[1].trim().toLowerCase() === want) other.push({ room: "", roomTitle: "Testimony · " + p.title, spot: "", jump: false });
+        });
+      }
+      // cork pins named after the object count as a use (they can't be deleted out from under it)
+      String(p.body || "").split("\n").forEach((line) => {
+        const t = line.trim();
+        const pin = t.match(/^(?:pin|unpin)\s*:?\s+([A-Za-z0-9][\w-]*)/i);
+        const st = t.match(/^(?:string|unstring)\s*:?\s+([A-Za-z0-9][\w-]*)\s+([A-Za-z0-9][\w-]*)/i);
+        if ((pin && pin[1].toLowerCase() === want) || (st && [st[1], st[2]].some((x) => x.toLowerCase() === want))) {
+          other.push({ room: p.kind === "room" ? p.slug : "", roomTitle: (p.kind === "room" ? "" : p.kind + " · ") + p.title, spot: "cork pin", jump: false });
+        }
+      });
+    });
+    const used = placed || given.length > 0 || needed.length > 0 || other.length > 0;
+    const status = placed ? "On scene" : (given.length ? "Off scene" : (used ? "Off scene" : "Unused"));
+    return { given, needed, other, placed, used, status };
+  }
+
+  /* —— room props: `object` lines in rooms that don't hand over an evidence card —— */
+
+  function handsEvidence(sp) {
+    const t = sp.target || {};
+    return (t.type === "take" || t.type === "get") && !!t.slug && !!loaded().indexed.bySlug[t.slug] &&
+      loaded().indexed.bySlug[t.slug].kind === "evidence";
+  }
+
+  /** Every scene-only room prop. An object that gives/takes an evidence card is that card's On scene placement, so it isn't listed twice. */
+  function mgrProps() {
+    const out = [];
+    packsOf("room").forEach((r) => {
+      spotsFrom(r.body || "", r).forEach((sp, i) => {
+        if (sp.kind !== "object" || handsEvidence(sp)) return;
+        out.push({ key: "prop:" + r.slug + ":" + i, room: r.slug, roomTitle: r.title, index: i, sp });
+      });
+    });
+    return out;
+  }
+
+  function mgrPropArt(prop) {
+    const r = loaded().indexed.bySlug[prop.room];
+    if (!prop.sp.image) return "";
+    const art = SMHArt.objectArt(loaded().images, r, prop.sp.image, deckId());
+    return art && art.url ? art.url : "";
+  }
+
+  /** Save one room's spots through the usual room save (atomic, sha-checked). Keeps Build's undo in step. */
+  async function mgrSaveRoomSpots(roomSlug, spots, baseBody, sha) {
+    const body = SMHParser.serializeRoom(baseBody, spots.map(writable));
+    const res = await post("/api/build/room", { slug: roomSlug, body, sha: sha || "" });
+    if (!res.ok) {
+      status("Couldn't save the object: " + (res.error || "?"), true);
+      if (res.error === "changed on disk") {
+        await H().reload();
+        if (roomSlug === B.slug) load(roomSlug, true);
+        renderAll();
+      }
+      return false;
+    }
+    H().patchPack(roomSlug, body, res.sha);
+    if (roomSlug === B.slug) {
+      B.undo.push({ body: B.body });
+      if (B.undo.length > UNDO_MAX) B.undo.shift();
+      B.body = body;
+      B.sha = res.sha;
+      B.spots = spotsFrom(body, room());
+      if (B.sel >= B.spots.length) B.sel = -1;
+    }
+    status("object saved ✓");
+    return true;
+  }
+
+  /** Change one prop: fn(spot, spots) may edit it or remove it (return "delete"). */
+  async function mgrEditProp(prop, fn) {
+    await settle();
+    const r = loaded().indexed.bySlug[prop.room];
+    if (!r) return false;
+    const current = prop.room === B.slug;
+    const baseBody = current ? B.body : (r.body || "");
+    const sha = current ? B.sha : (r.sha || "");
+    const spots = current ? B.spots.slice() : spotsFrom(baseBody, r);
+    const sp = spots[prop.index];
+    if (!sp || sp.kind !== "object" || sp.name !== prop.sp.name) {
+      status("This object moved in " + prop.roomTitle + ". Pick it again.", true);
+      await H().reload();
+      renderAll();
+      return false;
+    }
+    const copy = Object.assign({}, sp);
+    const what = fn(copy, spots);
+    if (what === "delete") spots.splice(prop.index, 1);
+    else spots[prop.index] = copy;
+    const ok = await mgrSaveRoomSpots(prop.room, spots, baseBody, sha);
+    if (ok) renderAll();
+    return ok;
+  }
+
+  function mgrPropCard(card, prop) {
+    const sp = prop.sp;
+    const tag = "Room prop · " + prop.roomTitle;
+    card.appendChild(el("div", { class: "bc-head bc-editing" }, [
+      el("span", { class: "bc-kind" }, ["OBJECT ", el("b", { text: tag.toUpperCase() })]),
+    ]));
+    card.appendChild(row("Name", [el("input", { id: "bmPropName", class: "bc-input", value: sp.name, maxlength: "60", spellcheck: "true",
+      onchange: (e) => {
+        const v = SMHParser.cleanSpotName(e.target.value);
+        if (!e.target.value.trim() || v === sp.name) { e.target.value = sp.name; return; }
+        mgrEditProp(prop, (c, spots) => {
+          const used = new Set(spots.filter((x, k) => k !== prop.index).map((x) => x.name.toLowerCase()));
+          let name = v, n = 2;
+          while (used.has(name.toLowerCase())) name = v + " " + n++;
+          c.name = name;
+          if (!c.idSet) c.id = SMHParser.spotId(name);
+        });
+      } })]));
+
+    const pic = el("div", { class: "bc-img", id: "bmPic" });
+    pic.appendChild(el("label", { class: "bc-label", text: "Picture" + (sp.image ? " · " + sp.image : "") }));
+    pic.appendChild(pictureGrid(sp.image || "", (path) => { if (path !== sp.image) mgrEditProp(prop, (c) => { c.image = path; }); }, /^art\/(objects|evidence)\//i));
+    const [file, up] = uploadButton("bmUpload", (path) => mgrEditProp(prop, (c) => { c.image = path; }), "objects");
+    pic.appendChild(file);
+    pic.appendChild(up);
+    pic.appendChild(el("button", { type: "button", class: "btn-ghost bc-wide", id: "bmPicClear", text: "Clear picture", disabled: !sp.image,
+      onclick: () => mgrEditProp(prop, (c) => { c.image = ""; }) }));
+    card.appendChild(pic);
+
+    const look = lookOf(sp);
+    card.appendChild(row("Look / Say text", [el("textarea", { id: "bmPropLook", class: "bc-input", rows: "3", spellcheck: "true",
+      placeholder: "What you see when you click it",
+      onchange: (e) => { const v = e.target.value.replace(/[\r\n]+/g, " ").trim(); if (v !== look) mgrEditProp(prop, (c) => setLook(c, v)); } }, [look])]));
+
+    const act = actionOf(sp);
+    if (act !== "look" && act !== "none") {
+      card.appendChild(el("p", { class: "bc-note", id: "bmPropAct", text: "When clicked: " + SMHParser.targetText(sp.target) + ". Change that in Build." }));
+    }
+
+    card.appendChild(row("Found in", [refList([{ jump: true, room: prop.room, roomTitle: prop.roomTitle, spot: sp.name, index: prop.index }], "")]));
+
+    const foot = el("div", { class: "bc-foot bm-foot" });
+    if (M.confirm) {
+      foot.appendChild(el("div", { class: "bc-new bm-confirm", id: "bmConfirm" }, [
+        el("p", { class: "bc-note", text: "Delete “" + sp.name + "” from " + prop.roomTitle + "? Ctrl+Z in Build brings it back." }),
+        el("div", { class: "bc-z" }, [
+          el("button", { type: "button", class: "btn-ghost bc-del", id: "bmDeleteYes", text: "Delete", onclick: async () => {
+            M.confirm = false;
+            if (await mgrEditProp(prop, () => "delete")) { M.sel = ""; status("deleted " + sp.name + " from " + prop.roomTitle); renderAll(); }
+          } }),
+          el("button", { type: "button", class: "btn-ghost", id: "bmDeleteNo", text: "Keep", onclick: () => { M.confirm = false; renderMgrCard(); } }),
+        ]),
+      ]));
+    } else {
+      foot.appendChild(el("button", { type: "button", class: "btn-ghost bc-del", id: "bmDelete", text: "Delete object",
+        title: "Remove this object from " + prop.roomTitle, onclick: () => { M.confirm = true; renderMgrCard(); } }));
+    }
+    card.appendChild(foot);
+  }
+
+  function mgrItemArt(p) {
+    const res = H().artFor("evidence", p);
+    return res && res.url ? res.url : "";
+  }
+
+  function mgrRoomArt(p) {
+    const res = H().artFor("room", p);
+    return res && res.url ? res.url : "";
+  }
+
+  function mgrShell() {
+    let box = $("buildMgr");
+    if (!box) {
+      box = el("section", { class: "build-mgr", id: "buildMgr", "aria-label": "Objects and Rooms", hidden: true });
+      $("kdViewport").insertAdjacentElement("afterend", box);
+    }
+    return box;
+  }
+
+  async function openMgr() {
+    if (!B.on) return;
+    await settle();
+    M.mode = "";
+    if (!M.on) { M.back = B.slug; M.spot = B.sel; }
+    M.on = true;
+    M.form = "";
+    M.confirm = false;
+    B.panel = "";
+    B.sel = -1;
+    $("screenPlay").classList.add("is-mgr");
+    $("buildZones").hidden = true;
+    renderAll();
+  }
+
+  function closeMgr(restore) {
+    if (!M.on) return;
+    M.on = false;
+    M.mode = "";
+    SC.scene = null;
+    SC.cast = null;
+    M.form = "";
+    M.confirm = false;
+    $("screenPlay").classList.remove("is-mgr");
+    $("buildZones").hidden = false;
+    if (restore && M.back && M.back !== B.slug && loaded().indexed.bySlug[M.back]) load(M.back, true);
+    if (restore && M.spot >= 0 && M.spot < B.spots.length) B.sel = M.spot;
+    renderAll();
+  }
+
+  async function mgrJump(ref) {
+    if (!ref.jump) return;
+    await settle();
+    closeMgr(false);
+    if (ref.room !== B.slug) await enter(ref.room);
+    if (ref.index >= 0 && ref.index < B.spots.length) select(ref.index);
+    status("jumped to " + ref.roomTitle + " · " + ref.spot);
+  }
+
+  function refLabel(ref) {
+    return ref.roomTitle + (ref.spot ? " · " + ref.spot : "");
+  }
+
+  function refList(refs, empty) {
+    const list = el("div", { class: "bm-refs" });
+    if (!refs.length) list.appendChild(el("p", { class: "bc-note", text: empty }));
+    refs.forEach((ref, k) => {
+      if (ref.jump) {
+        list.appendChild(el("button", { type: "button", class: "bm-ref", id: "bmRef_" + k + "_" + ref.room, text: refLabel(ref),
+          title: "Go to this spot in Build", onclick: () => mgrJump(ref) }));
+      } else {
+        list.appendChild(el("span", { class: "bm-ref is-plain", text: refLabel(ref) }));
+      }
+    });
+    return list;
+  }
+
+  function mgrNameForm(kind) {
+    const inp = el("input", { class: "bc-input", id: "bmNewName", maxlength: "80", spellcheck: "true",
+      placeholder: kind === "room" ? "Room name" : "Object name" });
+    const go = async () => {
+      const v = inp.value.trim();
+      if (!v) { inp.focus(); return; }
+      btn.disabled = true;
+      if (kind === "room") {
+        const slug = await newRoom(v, "");
+        if (!slug) { btn.disabled = false; return; }
+        M.form = "";
+        M.sel = slug;
+        renderAll();
+        status("new room " + slug + " ✓");
+      } else {
+        const slug = await newItem(v, "", "");
+        if (!slug) { btn.disabled = false; return; }
+        M.form = "";
+        M.sel = slug;
+        renderAll();
+        const n = $("bmName");
+        if (n) n.focus();
+        status("new object " + slug + " ✓ · set its picture and description");
+      }
+    };
+    const btn = el("button", { type: "button", class: "btn-start btn-sm", id: "bmNewMake", text: "Create", onclick: go });
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); go(); }
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); M.form = ""; renderMgr(); }
+    });
+    const form = el("div", { class: "bc-new bm-new", id: "bmNewForm" }, [
+      el("label", { class: "bc-label", text: kind === "room" ? "New room name" : "New object name" }), inp,
+      el("div", { class: "bc-z" }, [btn, el("button", { type: "button", class: "btn-ghost", id: "bmNewCancel", text: "cancel",
+        onclick: () => { M.form = ""; renderMgr(); } })]),
+    ]);
+    setTimeout(() => inp.focus(), 0);
+    return form;
+  }
+
+  function tile(id, url, name, meta, on, onclick, tag, tagCls) {
+    const pic = url
+      ? el("img", { class: "bm-pic", src: url, alt: "", draggable: false })
+      : el("span", { class: "bm-pic bm-pic-none", "aria-hidden": "true", text: "no picture" });
+    return el("button", { type: "button", class: "bm-tile" + (on ? " is-sel" : ""), id, role: "option",
+      "aria-selected": on ? "true" : "false", title: name, onclick }, [
+      el("span", { class: "bm-picbox" }, [pic]),
+      el("span", { class: "bm-name", text: name }),
+      tag ? el("span", { class: "bm-tag " + (tagCls || ""), text: tag }) : null,
+      meta ? el("span", { class: "bm-meta", text: meta }) : null,
+    ]);
+  }
+
+  function renderMgr() {
+    if (scMode()) { renderSC(); return; }
+    const box = mgrShell();
+    box.classList.remove("is-sc");
+    box.hidden = !(B.on && M.on);
+    if (!B.on || !M.on) { box.innerHTML = ""; return; }
+    box.innerHTML = "";
+    const objects = M.tab === "objects";
+    const tabs = el("div", { class: "bm-tabs", role: "tablist", "aria-label": "Objects or Rooms" }, [
+      el("button", { type: "button", class: "bt-tool bm-tab" + (objects ? " is-on" : ""), id: "bmTabObjects", role: "tab",
+        "aria-selected": objects ? "true" : "false", text: "Objects", onclick: () => { M.tab = "objects"; M.form = ""; M.confirm = false; renderAll(); } }),
+      el("button", { type: "button", class: "bt-tool bm-tab" + (!objects ? " is-on" : ""), id: "bmTabRooms", role: "tab",
+        "aria-selected": !objects ? "true" : "false", text: "Rooms", onclick: () => { M.tab = "rooms"; M.form = ""; M.confirm = false; renderAll(); } }),
+    ]);
+    box.appendChild(el("div", { class: "bm-head" }, [
+      el("button", { type: "button", class: "bt-tool", id: "bmBack", text: "← Back to room", title: "Back to the room in Build",
+        onclick: () => closeMgr(true) }),
+      el("span", { class: "bm-title", text: "OBJECTS & ROOMS" }),
+      tabs,
+    ]));
+    const props = objects ? mgrProps() : [];
+    const list = objects ? packsOf("evidence") : packsOf("room");
+    if (M.sel && !list.some((p) => p.slug === M.sel) && !props.some((x) => x.key === M.sel)) M.sel = "";
+    const total = list.length + props.length;
+    const top = el("div", { class: "bm-top" }, [
+      el("button", { type: "button", class: "bt-tool", id: objects ? "bmNewItem" : "bmNewRoom", text: objects ? "+ New object" : "+ New room",
+        title: objects ? "Make an object ahead of time; wire it to a spot later" : "Make a new room",
+        onclick: () => { M.form = M.form === "new" ? "" : "new"; renderMgr(); } }),
+      el("span", { class: "bm-count", text: total + (objects ? (total === 1 ? " object" : " objects") : (list.length === 1 ? " room" : " rooms")) }),
+    ]);
+    box.appendChild(top);
+    if (M.form === "new") box.appendChild(mgrNameForm(objects ? "object" : "room"));
+    const grid = el("div", { class: "bm-grid", id: "bmGrid", role: "listbox", "aria-label": objects ? "objects" : "rooms" });
+    if (!total) grid.appendChild(el("p", { class: "bc-note", text: objects ? "No objects yet. + New object makes one." : "No rooms yet." }));
+    list.forEach((p) => {
+      const on = p.slug === M.sel;
+      const pick = async () => {
+        M.sel = p.slug;
+        M.confirm = false;
+        if (!objects && p.slug !== B.slug) { await settle(); load(p.slug, true); return; }
+        renderAll();
+      };
+      if (objects) {
+        const r = mgrRefs(p.slug);
+        grid.appendChild(tile("bmItem_" + p.slug, mgrItemArt(p), p.title, "", on, pick, r.status, "is-" + r.status.split(" ")[0].toLowerCase()));
+      } else {
+        const spots = spotsFrom(p.body || "", p);
+        const zones = spots.filter((s) => s.kind !== "object").length;
+        const objs = spots.filter((s) => s.kind === "object").length;
+        const exits = spots.filter((s) => s.target && s.target.type === "room" && s.target.slug).map((s) => titleOf(s.target.slug));
+        const meta = zones + (zones === 1 ? " zone" : " zones") + " · " + objs + (objs === 1 ? " object" : " objects") +
+          (exits.length ? " · → " + Array.from(new Set(exits)).join(", ") : "");
+        grid.appendChild(tile("bmRoom_" + p.slug, mgrRoomArt(p), p.title, meta, on, pick));
+      }
+    });
+    props.forEach((prop) => {
+      const on = prop.key === M.sel;
+      grid.appendChild(tile("bmProp_" + prop.room + "_" + prop.index, mgrPropArt(prop), prop.sp.name, "", on,
+        () => { M.sel = prop.key; M.confirm = false; renderAll(); }, "Room prop · " + prop.roomTitle, "is-prop"));
+    });
+    box.appendChild(grid);
+    const sel = grid.querySelector(".is-sel");
+    if (sel) sel.scrollIntoView({ block: "nearest" });
+  }
+
+  async function mgrSaveItem(slug, doc, sha) {
+    const res = await post("/api/build/evidence", Object.assign({ slug, sha: sha || "" }, doc));
+    if (!res.ok) {
+      status("Couldn't save the object: " + (res.error || "?"), true);
+      // keep what she typed in the boxes; only a changed-on-disk card is reloaded
+      if (res.error === "changed on disk") { await H().reload(); renderAll(); }
+      return false;
+    }
+    await H().reload();
+    status("object saved ✓");
+    renderAll();
+    return true;
+  }
+
+  async function mgrDeleteItem(slug) {
+    const res = await post("/api/build/evidence-delete", { slug });
+    M.confirm = false;
+    if (!res.ok) {
+      status(res.error === "still used" ? "Not deleted: something still uses this object." : "Couldn't delete: " + (res.error || "?"), true);
+      await H().reload();
+      renderAll();
+      return;
+    }
+    M.sel = "";
+    await H().reload();
+    status("deleted " + slug);
+    renderAll();
+  }
+
+  function mgrItemCard(card, p) {
+    const refs = mgrRefs(p.slug);
+    const h = p.header || {};
+    card.appendChild(el("div", { class: "bc-head bc-editing" }, [
+      el("span", { class: "bc-kind" }, ["OBJECT ", el("b", { text: refs.status.toUpperCase() })]),
+    ]));
+    card.appendChild(row("Name", [el("input", { id: "bmName", class: "bc-input", value: p.title, maxlength: "120", spellcheck: "true",
+      onchange: (e) => { const v = e.target.value.trim(); if (v && v !== p.title) mgrSaveItem(p.slug, { title: v }, p.sha); else e.target.value = p.title; } })]));
+
+    const pic = el("div", { class: "bc-img", id: "bmPic" });
+    pic.appendChild(el("label", { class: "bc-label", text: "Picture" + (h.image ? " · " + h.image : "") }));
+    const cur = h.image || "";
+    pic.appendChild(pictureGrid(cur, (path) => { if (path !== cur) mgrSaveItem(p.slug, { image: path }, p.sha); }, /^art\/(objects|evidence)\//i));
+    const [file, up] = uploadButton("bmUpload", (path) => mgrSaveItem(p.slug, { image: path }, p.sha), "objects");
+    pic.appendChild(file);
+    pic.appendChild(up);
+    pic.appendChild(el("button", { type: "button", class: "btn-ghost bc-wide", id: "bmPicClear", text: "Clear picture", disabled: !cur,
+      onclick: () => mgrSaveItem(p.slug, { image: "" }, p.sha) }));
+    if (!cur) {
+      const found = H().artFor("evidence", p);
+      if (found && found.found) pic.appendChild(el("p", { class: "bc-note", text: "Now showing " + found.found + " (found by its file name)." }));
+    }
+    card.appendChild(pic);
+
+    const body = String(p.body || "").replace(/^\n+|\s+$/g, "");
+    card.appendChild(row("Description", [el("textarea", { id: "bmDesc", class: "bc-input", rows: "5", spellcheck: "true",
+      placeholder: "What Evidence shows in play",
+      onchange: (e) => { if (e.target.value.replace(/\s+$/g, "") !== body) mgrSaveItem(p.slug, { body: e.target.value }, p.sha); } }, [body])]));
+    if (body === STARTER_TEXT) card.appendChild(el("p", { class: "bc-note is-warn", id: "bmStarter", text: "This is the starter room's placeholder line. Write the object's own description." }));
+
+    card.appendChild(row("Given by", [refList(refs.given, "Nothing hands this object over yet.")]));
+    card.appendChild(row("Needed by", [refList(refs.needed.concat(refs.other.filter((o) => o.spot !== "cork pin")), "No lock needs this object.")]));
+    const pins = refs.other.filter((o) => o.spot === "cork pin");
+    if (pins.length) card.appendChild(row("Pinned on", [refList(pins, "")]));
+
+    const foot = el("div", { class: "bc-foot bm-foot" });
+    if (M.confirm) {
+      foot.appendChild(el("div", { class: "bc-new bm-confirm", id: "bmConfirm" }, [
+        el("p", { class: "bc-note", text: "Delete “" + p.title + "”? This removes its card from the case." }),
+        el("div", { class: "bc-z" }, [
+          el("button", { type: "button", class: "btn-ghost bc-del", id: "bmDeleteYes", text: "Delete", onclick: () => mgrDeleteItem(p.slug) }),
+          el("button", { type: "button", class: "btn-ghost", id: "bmDeleteNo", text: "Keep", onclick: () => { M.confirm = false; renderMgrCard(); } }),
+        ]),
+      ]));
+    } else {
+      foot.appendChild(el("button", { type: "button", class: "btn-ghost bc-del", id: "bmDelete", text: "Delete object", disabled: refs.used,
+        title: refs.used ? "In use" : "Delete this unused object", onclick: () => { M.confirm = true; renderMgrCard(); } }));
+      if (refs.used) foot.appendChild(el("p", { class: "bc-note", id: "bmDeleteHint", text: "In use: remove it from the spots above before deleting." }));
+    }
+    card.appendChild(foot);
+  }
+
+  async function mgrRenameRoom(slug, title, sha) {
+    await settle();
+    const res = await post("/api/build/room-title", { slug, title, sha: sha || "" });
+    if (!res.ok) {
+      status("Couldn't rename the room: " + (res.error || "?"), true);
+      if (res.error === "changed on disk") { await H().reload(); renderAll(); }
+      return;
+    }
+    await H().reload();
+    if (slug === B.slug) load(slug, true);
+    status("room renamed ✓");
+    renderAll();
+  }
+
+  function mgrRoomCard(card, p) {
+    card.appendChild(el("div", { class: "bc-head bc-editing" }, [el("span", { class: "bc-kind" }, ["ROOM ", el("b", { text: p.slug })])]));
+    card.appendChild(row("Title", [el("input", { id: "bmRoomTitle", class: "bc-input", value: p.title, maxlength: "120", spellcheck: "true",
+      onchange: (e) => { const v = e.target.value.trim(); if (v && v !== p.title) mgrRenameRoom(p.slug, v, p.sha); else e.target.value = p.title; } })]));
+    const spots = spotsFrom(p.body || "", p);
+    const exits = spots.filter((s) => s.target && s.target.type === "room" && s.target.slug);
+    const ex = el("div", { class: "bm-refs" });
+    if (!exits.length) ex.appendChild(el("p", { class: "bc-note", text: "No exits." }));
+    exits.forEach((s, i) => ex.appendChild(el("span", { class: "bm-ref is-plain", text: s.name + " → " + titleOf(s.target.slug) , id: "bmExit_" + i })));
+    card.appendChild(row("Exits", [ex]));
+    card.appendChild(el("button", { type: "button", class: "btn-ghost bc-wide", id: "bmBuildRoom", text: "Build in this room →",
+      onclick: async () => { await settle(); closeMgr(false); if (p.slug !== B.slug) await enter(p.slug); } }));
+    // picking a room loads it in Build behind the manager, so the usual Background panel edits that room
+    const bg = bgPanel();
+    const x = bg.querySelector(".bc-x");
+    if (x) x.remove();
+    card.appendChild(bg);
+  }
+
+  function renderMgrCard() {
+    if (scMode()) { renderSCCard(); return; }
+    const card = $("buildCard");
+    card.classList.remove("sc-card");
+    card.innerHTML = "";
+    card.hidden = false;
+    if (M.tab === "objects" && M.sel && M.sel.startsWith("prop:")) {
+      const prop = mgrProps().find((x) => x.key === M.sel);
+      if (prop) { mgrPropCard(card, prop); return; }
+    }
+    const p = M.sel ? loaded().indexed.bySlug[M.sel] : null;
+    if (!p || (M.tab === "objects" ? p.kind !== "evidence" : p.kind !== "room")) {
+      card.appendChild(el("p", { class: "bc-empty", id: "bmEmpty", text: M.tab === "objects"
+        ? "Pick an object to edit its name, picture and description."
+        : "Pick a room to rename it, change its background, or build in it." }));
+      return;
+    }
+    if (M.tab === "objects") mgrItemCard(card, p);
+    else mgrRoomCard(card, p);
+  }
+
+  /* —— Scenes & Cast manager (Build only) ——
+     Same shell as Objects & Rooms: the grid takes the stage area, the docked sidebar edits the
+     picked scene or character. Writes go through /api/build/new, scene, character,
+     scene-delete, character-delete and upload (kind chars / scenes). Scene bodies are read into
+     beats and written back line by line, so cork lines and anything unknown stay as written. */
+
+  const SC = { tab: "scenes", sel: "", form: "", confirm: false, pick: "", scene: null, cast: null, moodName: "" };
+  const BASE_MOODS = ["idle", "think", "nervous", "surprise", "happy", "angry", "shocked", "smug"];
+
+  function scMode() { return M.on && M.mode === "sc"; }
+
+  function imgUrl(path) {
+    if (!path) return "";
+    const imgs = loaded().images || {};
+    const key = Object.keys(imgs).find((p) => p.toLowerCase() === path.toLowerCase());
+    const m = key ? imgs[key] : null;
+    return "/api/file?d=" + encodeURIComponent(deckId()) + "&p=" + encodeURIComponent(key || path) + (m != null ? "&v=" + encodeURIComponent(String(m)) : "");
+  }
+
+  function charBySpeaker(name) {
+    const want = String(name || "").trim().toLowerCase();
+    if (!want) return null;
+    return packsOf("character").find((c) => String(c.name || c.title || "").trim().toLowerCase() === want || c.slug.toLowerCase() === want) || null;
+  }
+
+  function portraitUrl(ch, mood) {
+    if (!ch) return "";
+    const res = H().artFor ? H().artFor("portrait", ch, mood || "") : null;
+    return res && res.url ? res.url : "";
+  }
+
+  /** Portraits in art/chars/: { path, stem } */
+  function charArt() {
+    return Object.keys(loaded().images || {}).filter((p) => /^art\/chars\/[^/]+\.(png|webp|jpe?g)$/i.test(p))
+      .map((p) => ({ path: p, stem: p.split("/").pop().replace(/\.[a-z]+$/i, "") }));
+  }
+
+  /** Mood files of one character: [{ mood, path }] */
+  function moodFiles(slug) {
+    const pre = String(slug).toLowerCase() + ".";
+    const out = [];
+    charArt().forEach((a) => {
+      const s = a.stem.toLowerCase();
+      if (s.startsWith(pre) && s.length > pre.length) {
+        const mood = s.slice(pre.length);
+        if (!out.some((x) => x.mood === mood)) out.push({ mood, path: a.path });
+      }
+    });
+    return out.sort((a, b) => a.mood.localeCompare(b.mood));
+  }
+
+  function defaultFile(slug) {
+    const hit = charArt().find((a) => a.stem.toLowerCase() === String(slug).toLowerCase());
+    return hit ? hit.path : "";
+  }
+
+  function moodsSpoken(ch) {
+    const out = [];
+    if (!ch) return out;
+    const names = [ch.slug, ch.name, ch.title].map((x) => String(x || "").trim().toLowerCase());
+    packsOf("scene").forEach((sc) => (sc.beats || []).forEach((b) => {
+      if (b.type === "line" && b.speaker && names.includes(b.speaker.trim().toLowerCase())) {
+        const m = String(b.mood || "idle").toLowerCase();
+        if (!out.includes(m)) out.push(m);
+      }
+    }));
+    packsOf("testimony").forEach((t) => {
+      if (names.includes(String(t.speaker || "").trim().toLowerCase())) {
+        const m = String(t.mood || "idle").toLowerCase();
+        if (!out.includes(m)) out.push(m);
+      }
+    });
+    return out;
+  }
+
+  function silhouette(cls) {
+    return el("span", { class: (cls || "") + " sc-sil", "aria-hidden": "true" }, [
+      el("span", { class: "sc-sil-head" }), el("span", { class: "sc-sil-body" }),
+    ]);
+  }
+
+  function faceImg(url, cls) {
+    return url ? el("img", { class: cls || "", src: url, alt: "", draggable: false }) : silhouette(cls);
+  }
+
+  /* —— scene body <-> beats —— */
+
+  const SC_CHOICE_RE = /^>\s*(.*?)\s*->\s*(.+)$/;
+  const SC_GET_RE = /^get\s+:?\s*([A-Za-z0-9][\w/-]*)$/i;
+  const SC_GOTO_RE = /^goto\s+(.+)$/i;
+  const SC_SPEAKER_RE = /^(.+?)\s+([a-z][a-z0-9_-]*)$/;
+  const SC_TARGET_RE = /^(scene|room|testimony)\s*:\s*([A-Za-z0-9][\w-]*)$/i;
+  // `end` (also `return`): end the scene / conversation and go back to the room
+  const SC_END_RE = /^(end|return)$/i;
+
+  function scIsCommand(line) {
+    return SC_CHOICE_RE.test(line) || SC_GET_RE.test(line) || SC_GOTO_RE.test(line) || SC_END_RE.test(line) || SMHParser.isSpotLine(line) || !!SMHParser.parseEffect(line);
+  }
+
+  function splitTarget(raw) {
+    const v = String(raw || "").trim();
+    if (SC_END_RE.test(v)) return { ttype: "end", slug: "" };
+    const m = v.match(SC_TARGET_RE);
+    return m ? { ttype: m[1].toLowerCase(), slug: m[2] } : null;
+  }
+  /** Target as written: `scene:slug`, or `end` for end scene / return to room. */
+  function targetOut(b) {
+    return b.ttype === "end" ? "end" : b.ttype + ":" + b.slug;
+  }
+
+  /** Scene body -> editable beats. Mirrors parser.js parseScene, keeping each beat's source lines. */
+  function parseBeats(body) {
+    const beats = [];
+    const lines = String(body || "").replace(/\r\n?/g, "\n").split("\n");
+    let speaker = "";
+    let mood = "idle";
+    let i = 0;
+    const raw = (text) => beats.push({ type: "raw", lines: [text], orig: text });
+    while (i < lines.length) {
+      const src = lines[i];
+      const line = src.trim();
+      i += 1;
+      if (!line) {
+        speaker = "";
+        beats.forEach((b) => { if (b.type === "line") b.open = false; });
+        if (beats.length && !(beats[beats.length - 1].type === "raw" && beats[beats.length - 1].lines.every((x) => !x.trim()))) {
+          beats.push({ type: "raw", lines: [""] });
+        }
+        continue;
+      }
+      if (line.startsWith("#")) { raw(src); continue; }
+      const ch = line.match(SC_CHOICE_RE);
+      if (ch) {
+        const t = splitTarget(ch[2]);
+        if (t) beats.push({ type: "choice", label: ch[1].trim(), ttype: t.ttype, slug: t.slug, orig: src });
+        else raw(src);
+        continue;
+      }
+      if (SC_END_RE.test(line)) { beats.push({ type: "end", orig: src }); continue; }
+      const g = line.match(SC_GET_RE);
+      if (g) { beats.push({ type: "get", slug: g[1], orig: src }); continue; }
+      if (SMHParser.parseEffect(line)) { raw(src); continue; }
+      const go = line.match(SC_GOTO_RE);
+      if (go) {
+        const t = splitTarget(go[1]);
+        if (t) beats.push({ type: "goto", ttype: t.ttype, slug: t.slug, orig: src });
+        else raw(src);
+        continue;
+      }
+      const sp = line.match(SC_SPEAKER_RE);
+      if (sp && !scIsCommand(line) && i < lines.length) {
+        const next = lines[i];
+        if (next != null && next.trim() && !scIsCommand(next.trim()) && !next.trim().startsWith("#")) {
+          speaker = sp[1].trim();
+          mood = sp[2];
+          continue;
+        }
+      }
+      if (SMHParser.isSpotLine(line)) { raw(src); continue; }
+      const last = beats[beats.length - 1];
+      if (last && last.type === "line" && last.open && last.speaker === speaker && last.mood === mood) {
+        last.lines.push(line);
+      } else {
+        beats.push({ type: "line", speaker, mood: speaker ? mood : "idle", lines: [line], open: true });
+      }
+    }
+    beats.forEach((b) => { delete b.open; });
+    // blank lines only separate blocks; serializeBeats puts the needed ones back
+    return beats.filter((b) => !(b.type === "raw" && b.lines.every((x) => !x.trim())));
+  }
+
+  function beatLine(b) {
+    if (b.type === "choice") return "> " + String(b.label || "").replace(/[\r\n]+/g, " ").trim() + " -> " + targetOut(b);
+    if (b.type === "get") return "get " + b.slug;
+    if (b.type === "goto") return "goto " + targetOut(b);
+    if (b.type === "end") return "end";
+    return "";
+  }
+
+  /** Beats -> scene body. Unchanged command beats keep their exact source line. */
+  function serializeBeats(beats) {
+    const out = [];
+    let cur = "";
+    const blank = () => { if (out.length && out[out.length - 1] !== "") out.push(""); };
+    beats.forEach((b) => {
+      if (b.type === "line") {
+        const text = b.lines.map((x) => String(x).trim()).filter(Boolean);
+        if (!text.length) return;
+        if (b.speaker) {
+          const mood = String(b.mood || "idle").trim() || "idle";
+          if (cur !== b.speaker + "\u0000" + mood) {
+            blank();
+            out.push(b.speaker + " " + mood);
+            cur = b.speaker + "\u0000" + mood;
+          }
+          out.push(...text);
+        } else {
+          if (cur) { blank(); cur = ""; }
+          out.push(...text);
+        }
+        return;
+      }
+      if (b.type === "raw") {
+        (b.lines || []).forEach((x) => out.push(x));
+        if ((b.lines || []).some((x) => !x.trim())) cur = "";
+        return;
+      }
+      const line = beatLine(b);
+      out.push(b.orig != null && !b.edited ? b.orig : line);
+    });
+    while (out.length && out[out.length - 1] === "") out.pop();
+    return out.length ? out.join("\n") + "\n" : "";
+  }
+
+  /* —— open / switch —— */
+
+  async function openSC(tab, sel) {
+    if (!B.on) return;
+    await settle();
+    if (!M.on) { M.back = B.slug; M.spot = B.sel; }
+    M.on = true;
+    M.mode = "sc";
+    M.form = "";
+    M.confirm = false;
+    B.panel = "";
+    B.sel = -1;
+    SC.tab = tab || SC.tab || "scenes";
+    SC.form = "";
+    SC.confirm = false;
+    SC.pick = "";
+    $("screenPlay").classList.add("is-mgr");
+    $("buildZones").hidden = true;
+    if (sel) scSelect(SC.tab, sel); else renderAll();
+    if (!sel) renderAll();
+  }
+
+  function scSelect(tab, slug) {
+    SC.tab = tab;
+    SC.sel = slug || "";
+    SC.confirm = false;
+    SC.pick = "";
+    SC.scene = null;
+    SC.cast = null;
+    const p = slug ? loaded().indexed.bySlug[slug] : null;
+    if (p && tab === "scenes" && p.kind === "scene") {
+      const h = p.header || {};
+      SC.scene = { slug, sha: p.sha || "", title: p.title, ending: String(h.ending || "").toLowerCase(),
+        background: String(h.background || ""), beats: parseBeats(p.body || ""), dirty: false };
+    }
+    if (p && tab === "cast" && p.kind === "character") {
+      SC.cast = { slug, sha: p.sha || "", name: p.name || p.title, body: String(p.body || "").replace(/^\n+|\s+$/g, ""), dirty: false };
+    }
+    renderAll();
+  }
+
+  function scUnsaved() {
+    return !!((SC.scene && SC.scene.dirty) || (SC.cast && SC.cast.dirty));
+  }
+
+  async function newPackageOf(kind, title, body) {
+    await settle();
+    const res = await post("/api/build/new", { kind, title, body: body || "" });
+    if (!res.ok) { status("Couldn't make the " + kind + ": " + (res.error || "?"), true); return ""; }
+    await H().reload();
+    return res.slug;
+  }
+
+  /* —— manager grid —— */
+
+  function scNameForm(kind) {
+    const inp = el("input", { class: "bc-input", id: "scNewName", maxlength: "80", spellcheck: "true",
+      placeholder: kind === "scene" ? "Scene title" : "Character name" });
+    const go = async () => {
+      const v = inp.value.trim();
+      if (!v) { inp.focus(); return; }
+      btn.disabled = true;
+      const slug = await newPackageOf(kind, v, kind === "scene" ? "" : "");
+      if (!slug) { btn.disabled = false; return; }
+      SC.form = "";
+      scSelect(kind === "scene" ? "scenes" : "cast", slug);
+      status("new " + kind + " " + slug + " ✓");
+    };
+    const btn = el("button", { type: "button", class: "btn-start btn-sm", id: "scNewMake", text: "Create", onclick: go });
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); go(); }
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); SC.form = ""; renderMgr(); }
+    });
+    setTimeout(() => inp.focus(), 0);
+    return el("div", { class: "bc-new bm-new", id: "scNewForm" }, [
+      el("label", { class: "bc-label", text: kind === "scene" ? "New scene title" : "New character name" }), inp,
+      el("div", { class: "bc-z" }, [btn, el("button", { type: "button", class: "btn-ghost", id: "scNewCancel", text: "cancel",
+        onclick: () => { SC.form = ""; renderMgr(); } })]),
+    ]);
+  }
+
+  function sceneSpeakers(p) {
+    const out = [];
+    (p.beats || SMHParser.parseScene(p.body || "").beats).forEach((b) => {
+      if (b.type === "line" && b.speaker && !out.some((x) => x.speaker === b.speaker && x.mood === b.mood)) out.push({ speaker: b.speaker, mood: b.mood });
+    });
+    return out;
+  }
+
+  function renderSC() {
+    const box = mgrShell();
+    box.hidden = !(B.on && scMode());
+    if (!B.on || !scMode()) { box.innerHTML = ""; return; }
+    box.innerHTML = "";
+    box.classList.add("is-sc");
+    const scenes = SC.tab === "scenes";
+    const tabBtn = (key, label, id) => el("button", { type: "button", class: "bt-tool bm-tab" + (SC.tab === key ? " is-on" : ""), id, role: "tab",
+      "aria-selected": SC.tab === key ? "true" : "false", text: label,
+      onclick: () => { if (SC.tab !== key) { SC.tab = key; SC.sel = ""; SC.scene = null; SC.cast = null; } SC.form = ""; SC.confirm = false; SC.pick = ""; renderAll(); } });
+    box.appendChild(el("div", { class: "bm-head" }, [
+      el("button", { type: "button", class: "bt-tool", id: "scBack", text: "← Back to room", title: "Back to the room in Build",
+        onclick: () => closeMgr(true) }),
+      el("span", { class: "bm-title", text: "SCENES & CAST" }),
+      el("div", { class: "bm-tabs", role: "tablist", "aria-label": "Scenes or Cast" }, [tabBtn("scenes", "Scenes", "scTabScenes"), tabBtn("cast", "Cast", "scTabCast")]),
+    ]));
+    const list = scenes ? packsOf("scene") : packsOf("character");
+    if (SC.sel && !list.some((p) => p.slug === SC.sel)) { SC.sel = ""; }
+    box.appendChild(el("div", { class: "bm-top" }, [
+      el("button", { type: "button", class: "bt-tool", id: scenes ? "scNewScene" : "scNewChar", text: scenes ? "＋ New scene" : "＋ New character",
+        title: scenes ? "Make a new scene, then write its dialogue" : "Make a new character, then give it a portrait",
+        onclick: () => { SC.form = SC.form === "new" ? "" : "new"; renderMgr(); } }),
+      el("span", { class: "bm-count", text: list.length + (scenes ? (list.length === 1 ? " scene" : " scenes") : (list.length === 1 ? " character" : " characters")) }),
+    ]));
+    if (SC.form === "new") box.appendChild(scNameForm(scenes ? "scene" : "character"));
+    const grid = el("div", { class: "bm-grid sc-grid" + (scenes ? "" : " sc-grid-cast"), id: "scGrid", role: "listbox", "aria-label": scenes ? "scenes" : "cast" });
+    if (!list.length) grid.appendChild(el("p", { class: "bc-note", text: scenes ? "No scenes yet. ＋ New scene makes one." : "No characters yet. ＋ New character makes one." }));
+    list.forEach((p) => {
+      const on = p.slug === SC.sel;
+      if (scenes) {
+        const beats = p.beats || [];
+        const lines = beats.filter((b) => b.type === "line").length;
+        const choices = beats.filter((b) => b.type === "choices").reduce((n, b) => n + b.items.length, 0);
+        const speakers = sceneSpeakers(p);
+        const art = H().artFor ? H().artFor("scene", p) : null;
+        const chips = el("span", { class: "sc-chips" }, speakers.slice(0, 6).map((s) => {
+          const ch = charBySpeaker(s.speaker);
+          return el("span", { class: "sc-chip", title: s.speaker + " · " + s.mood }, [faceImg(portraitUrl(ch, s.mood), "sc-chip-img")]);
+        }));
+        const end = String((p.header || {}).ending || "").toLowerCase();
+        grid.appendChild(el("button", { type: "button", class: "bm-tile sc-tile" + (on ? " is-sel" : ""), id: "scScene_" + p.slug, role: "option",
+          "aria-selected": on ? "true" : "false", title: p.title, onclick: () => scSelect("scenes", p.slug) }, [
+          el("span", { class: "bm-picbox sc-bgbox" }, [art && art.url ? el("img", { class: "bm-pic", src: art.url, alt: "", draggable: false })
+            : el("span", { class: "bm-pic bm-pic-none", text: "no background" })]),
+          el("span", { class: "bm-name", text: p.title }),
+          el("span", { class: "bm-meta", text: p.slug }),
+          el("span", { class: "bm-meta", text: lines + (lines === 1 ? " line" : " lines") + " · " + choices + (choices === 1 ? " choice" : " choices") }),
+          end ? el("span", { class: "bm-tag sc-end is-" + end, text: "ending: " + end }) : null,
+          speakers.length ? chips : null,
+        ]));
+      } else {
+        const moods = moodFiles(p.slug);
+        grid.appendChild(el("button", { type: "button", class: "bm-tile sc-tile sc-cast-tile" + (on ? " is-sel" : ""), id: "scChar_" + p.slug, role: "option",
+          "aria-selected": on ? "true" : "false", title: p.name || p.title, onclick: () => scSelect("cast", p.slug) }, [
+          el("span", { class: "bm-picbox sc-facebox" }, [faceImg(portraitUrl(p), "bm-pic sc-face")]),
+          el("span", { class: "bm-name", text: p.name || p.title }),
+          el("span", { class: "bm-meta", text: p.slug }),
+          el("span", { class: "bm-meta", text: moods.length + (moods.length === 1 ? " mood portrait" : " mood portraits") }),
+        ]));
+      }
+    });
+    box.appendChild(grid);
+    const sel = grid.querySelector(".is-sel");
+    if (sel) sel.scrollIntoView({ block: "nearest" });
+  }
+
+  /* —— uploads —— */
+
+  async function uploadPortrait(file, slug, mood) {
+    if (!/^image\/(png|webp|jpeg)$/.test(file.type || "") && !/\.(png|webp|jpe?g)$/i.test(file.name || "")) {
+      status("PNG, WebP or JPG only.", true);
+      return "";
+    }
+    status("uploading " + file.name + "…");
+    const data = await readAsDataUrl(file);
+    const res = await post("/api/build/upload", { name: file.name, data, kind: "chars", slug, mood: mood || "" });
+    if (!res.ok) { status("Upload failed: " + (res.error || "?"), true); return ""; }
+    await H().reload();
+    status("saved " + res.path + " ✓");
+    return res.path;
+  }
+
+  function fileButton(id, label, onFile, title) {
+    const file = el("input", { type: "file", id: id + "File", accept: "image/png,image/webp,image/jpeg", hidden: true, onchange: async (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (f) await onFile(f);
+    } });
+    return [file, el("button", { type: "button", class: "btn-ghost bc-wide", id, text: label, title: title || "", onclick: () => file.click() })];
+  }
+
+  /** Copy an existing art/chars picture into this character's portrait slot (default or mood). */
+  async function assignPortrait(path, slug, mood) {
+    try {
+      const res = await fetch(imgUrl(path));
+      if (!res.ok) { status("Couldn't read " + path, true); return false; }
+      const blob = await res.blob();
+      const data = await readAsDataUrl(blob);
+      const out = await post("/api/build/upload", { name: path.split("/").pop(), data, kind: "chars", slug, mood: mood || "" });
+      if (!out.ok) { status("Couldn't assign: " + (out.error || "?"), true); return false; }
+      await H().reload();
+      status("portrait set from " + path + " ✓");
+      return true;
+    } catch (err) {
+      status("Couldn't read " + path, true);
+      return false;
+    }
+  }
+
+  function charArtGrid(current, onPick) {
+    const grid = el("div", { class: "bc-grid sc-artgrid" });
+    const list = charArt().map((a) => a.path).sort();
+    list.forEach((p) => grid.appendChild(el("button", { type: "button", class: "bc-thumb" + (p.toLowerCase() === String(current || "").toLowerCase() ? " is-on" : ""),
+      title: p, "data-path": p, onclick: () => onPick(p) }, [el("img", { src: imgUrl(p), alt: p, draggable: false })])));
+    if (!list.length) grid.appendChild(el("span", { class: "bc-note", text: "No portraits in art/chars/ yet." }));
+    return grid;
+  }
+
+  /* —— Cast card —— */
+
+  function renderCastCard(card) {
+    const c = SC.cast;
+    const p = loaded().indexed.bySlug[c.slug];
+    if (!p) { SC.cast = null; card.appendChild(el("p", { class: "bc-empty", text: "Pick a character." })); return; }
+    card.appendChild(el("div", { class: "bc-head bc-editing" }, [el("span", { class: "bc-kind" }, ["CHARACTER ", el("b", { text: c.slug })])]));
+    card.appendChild(row("Display name", [el("input", { id: "scName", class: "bc-input", value: c.name, maxlength: "120", spellcheck: "true",
+      oninput: (e) => { c.name = e.target.value; c.dirty = true; } })]));
+    card.appendChild(el("p", { class: "bc-note sc-slugnote", id: "scSlugNote",
+      text: "Slug: " + c.slug + " · scenes name this speaker by its display name. Portraits: art/chars/" + c.slug + ".png" }));
+    card.appendChild(row("Profile / bio", [el("textarea", { id: "scBio", class: "bc-input", rows: "4", spellcheck: "true",
+      placeholder: "Shown in Evidence → Profiles during play", oninput: (e) => { c.body = e.target.value; c.dirty = true; } }, [c.body])]));
+
+    // default portrait
+    const pic = el("div", { class: "bc-img sc-portrait", id: "scPortrait" });
+    const def = defaultFile(c.slug);
+    pic.appendChild(el("label", { class: "bc-label", text: "Default portrait" + (def ? " · " + def : "") }));
+    pic.appendChild(el("div", { class: "sc-portrow" }, [
+      el("span", { class: "sc-portprev" }, [faceImg(portraitUrl(p), "sc-portimg")]),
+      el("div", { class: "sc-portbtns" }, (() => {
+        const [file, up] = fileButton("scUploadPortrait", "Upload portrait…", async (f) => { await uploadPortrait(f, c.slug, ""); renderAll(); },
+          "Saved as art/chars/" + c.slug + ".png");
+        return [file, up, el("button", { type: "button", class: "btn-ghost bc-wide", id: "scPickPortrait",
+          text: SC.pick === "default" ? "Close art/chars" : "Pick from art/chars…",
+          onclick: () => { SC.pick = SC.pick === "default" ? "" : "default"; renderMgrCard(); } })];
+      })()),
+    ]));
+    if (!def && portraitUrl(p)) {
+      const r = H().artFor("portrait", p);
+      if (r && r.found) pic.appendChild(el("p", { class: "bc-note", text: "Now showing " + r.found + "." }));
+    }
+    if (SC.pick === "default") pic.appendChild(charArtGrid(def, async (path) => {
+      if (await assignPortrait(path, c.slug, "")) SC.pick = "";
+      renderAll();
+    }));
+    card.appendChild(pic);
+
+    // mood portraits
+    const moods = moodFiles(c.slug);
+    const spoken = moodsSpoken(p);
+    const mb = el("div", { class: "bc-img sc-moods", id: "scMoods" });
+    mb.appendChild(el("label", { class: "bc-label", text: "Mood portraits" }));
+    const ml = el("div", { class: "sc-moodlist" });
+    moods.forEach((m) => ml.appendChild(el("div", { class: "sc-mood", id: "scMood_" + m.mood, title: m.path }, [
+      el("span", { class: "sc-moodpic" }, [el("img", { src: imgUrl(m.path), alt: "", draggable: false })]),
+      el("span", { class: "sc-moodname", text: m.mood }),
+    ])));
+    if (!moods.length) ml.appendChild(el("p", { class: "bc-note", text: "No mood portraits yet. Every mood uses the default portrait." }));
+    mb.appendChild(ml);
+    const missing = spoken.filter((m) => !moods.some((x) => x.mood === m));
+    if (missing.length) mb.appendChild(el("p", { class: "bc-note", text: "Spoken moods without their own file: " + missing.join(", ") + " (uses the default portrait)." }));
+    const moodInp = el("input", { id: "scMoodName", class: "bc-input sc-moodinp", value: SC.moodName || "", maxlength: "32", spellcheck: "false",
+      placeholder: "mood, e.g. happy", list: "scMoodList", oninput: (e) => { SC.moodName = e.target.value; } });
+    const dl = el("datalist", { id: "scMoodList" }, Array.from(new Set(BASE_MOODS.concat(spoken))).map((m) => el("option", { value: m })));
+    const moodOk = () => {
+      const m = String(SC.moodName || "").trim().toLowerCase().replace(/\s+/g, "-");
+      if (!/^[a-z][a-z0-9_-]{0,31}$/.test(m)) { status("Mood is one word, like happy, angry or shocked.", true); moodInp.focus(); return ""; }
+      return m;
+    };
+    const [mfile, mup] = fileButton("scUploadMood", "Upload mood portrait…", async (f) => {
+      const m = moodOk();
+      if (!m) return;
+      if (await uploadPortrait(f, c.slug, m)) SC.moodName = "";
+      renderAll();
+    }, "Saved as art/chars/" + c.slug + ".<mood>.png");
+    mb.appendChild(el("div", { class: "sc-addmood" }, [
+      el("label", { class: "bc-label", text: "Add mood portrait" }),
+      el("div", { class: "sc-addmood-row" }, [moodInp, dl, mfile, mup,
+        el("button", { type: "button", class: "btn-ghost", id: "scPickMood", text: SC.pick === "mood" ? "Close" : "Pick from art/chars…",
+          onclick: () => { if (SC.pick !== "mood" && !moodOk()) return; SC.pick = SC.pick === "mood" ? "" : "mood"; renderMgrCard(); } })]),
+    ]));
+    if (SC.pick === "mood") mb.appendChild(charArtGrid("", async (path) => {
+      const m = moodOk();
+      if (!m) return;
+      if (await assignPortrait(path, c.slug, m)) { SC.pick = ""; SC.moodName = ""; }
+      renderAll();
+    }));
+    card.appendChild(mb);
+
+    card.appendChild(el("div", { class: "bc-foot bm-foot sc-foot" }, [
+      el("button", { type: "button", class: "btn-start btn-sm", id: "scSaveChar", text: "Save Character", onclick: () => saveCast() }),
+      el("span", { class: "bc-note sc-dirty", id: "scCharDirty", text: c.dirty ? "unsaved changes" : "" }),
+    ]));
+    card.appendChild(scDeleteFoot("character", c.slug, c.name));
+  }
+
+  async function saveCast() {
+    const c = SC.cast;
+    if (!c) return;
+    const name = String(c.name || "").trim();
+    if (!name) { status("The character needs a name.", true); return; }
+    const res = await post("/api/build/character", { slug: c.slug, sha: c.sha, name, body: c.body });
+    if (!res.ok) {
+      status("Couldn't save the character: " + (res.error || "?"), true);
+      if (res.error === "changed on disk") { await H().reload(); scSelect("cast", c.slug); }
+      return;
+    }
+    await H().reload();
+    const keep = c.slug;
+    scSelect("cast", keep);
+    status("character saved ✓");
+  }
+
+  /* —— delete (only when nothing uses it) —— */
+
+  function scRefs(kind, slug) {
+    const want = slug.toLowerCase();
+    const out = [];
+    const idx = loaded().indexed;
+    if (kind === "scene") {
+      const link = new RegExp("(?:->|:)\\s*scene\\s*:\\s*" + want.replace(/[-]/g, "\\-") + "\\b", "i");
+      (idx.packages || []).forEach((p) => {
+        if (p.slug === slug) return;
+        let hit = link.test(String(p.body || ""));
+        const h = p.header || {};
+        ["start", "gameover"].forEach((k) => { if (new RegExp("^scene\\s*:\\s*" + want + "$", "i").test(String(h[k] || "").trim())) hit = true; });
+        if (hit) out.push((p.kind === "room" ? "Room" : p.kind.charAt(0).toUpperCase() + p.kind.slice(1)) + " · " + p.title);
+      });
+    } else {
+      const p = idx.bySlug[slug];
+      const names = [slug, p && p.name, p && p.title].map((x) => String(x || "").trim().toLowerCase());
+      packsOf("scene").forEach((s) => {
+        if ((s.beats || []).some((b) => b.type === "line" && names.includes(String(b.speaker || "").trim().toLowerCase()))) out.push("Scene · " + s.title);
+      });
+      packsOf("testimony").forEach((t) => { if (names.includes(String(t.speaker || "").trim().toLowerCase())) out.push("Testimony · " + t.title); });
+    }
+    return out;
+  }
+
+  function scDeleteFoot(kind, slug, name) {
+    const refs = scRefs(kind, slug);
+    const foot = el("div", { class: "bc-foot bm-foot" });
+    if (SC.confirm) {
+      foot.appendChild(el("div", { class: "bc-new bm-confirm", id: "scConfirm" }, [
+        el("p", { class: "bc-note", text: "Delete “" + name + "”? This removes its card from the case." + (kind === "character" ? " Its portraits stay in art/chars/." : "") }),
+        el("div", { class: "bc-z" }, [
+          el("button", { type: "button", class: "btn-ghost bc-del", id: "scDeleteYes", text: "Delete", onclick: async () => {
+            const res = await post("/api/build/" + kind + "-delete", { slug });
+            SC.confirm = false;
+            if (!res.ok) { status(res.error === "still used" ? "Not deleted: something still uses this " + kind + "." : "Couldn't delete: " + (res.error || "?"), true); renderMgrCard(); return; }
+            SC.sel = ""; SC.scene = null; SC.cast = null;
+            await H().reload();
+            status("deleted " + slug);
+            renderAll();
+          } }),
+          el("button", { type: "button", class: "btn-ghost", id: "scDeleteNo", text: "Keep", onclick: () => { SC.confirm = false; renderMgrCard(); } }),
+        ]),
+      ]));
+    } else {
+      foot.appendChild(el("button", { type: "button", class: "btn-ghost bc-del", id: "scDelete", text: "Delete " + kind, disabled: refs.length > 0,
+        title: refs.length ? "In use" : "Delete this unused " + kind, onclick: () => { SC.confirm = true; renderMgrCard(); } }));
+      if (refs.length) foot.appendChild(el("p", { class: "bc-note", id: "scDeleteHint", text: "In use by " + refs.join(", ") + ". Unlink it there before deleting." }));
+    }
+    return foot;
+  }
+
+  /* —— Scene card —— */
+
+  function targetOptions(ttype, current) {
+    const list = packsOf(ttype);
+    const out = [el("option", { value: "", text: "— pick —" })];
+    list.forEach((p) => out.push(el("option", { value: p.slug, text: p.title + " · " + p.slug, selected: p.slug === current })));
+    if (current && !list.some((p) => p.slug === current)) out.push(el("option", { value: current, text: current + " (missing)", selected: true }));
+    return out;
+  }
+
+  const END_NOTE = "Back to the room (or testimony) the scene was opened from.";
+  const TARGET_TYPES = [["scene", "scene"], ["room", "room"], ["testimony", "testimony"], ["end", "end · return to room"]];
+  function targetTypeOptions(current) {
+    return TARGET_TYPES.map(([v, label]) => el("option", { value: v, text: label, selected: v === current }));
+  }
+
+  function moveBeat(beats, i, d) {
+    const j = i + d;
+    if (j < 0 || j >= beats.length) return;
+    const t = beats[i]; beats[i] = beats[j]; beats[j] = t;
+  }
+
+  function beatTools(s, i) {
+    const b = s.beats;
+    return el("span", { class: "sc-btools" }, [
+      el("button", { type: "button", class: "btn-ghost sc-bt", id: "scUp_" + i, text: "↑", title: "Move up", "aria-label": "Move beat up", disabled: i === 0,
+        onclick: () => { moveBeat(b, i, -1); s.dirty = true; renderMgrCard(); } }),
+      el("button", { type: "button", class: "btn-ghost sc-bt", id: "scDown_" + i, text: "↓", title: "Move down", "aria-label": "Move beat down", disabled: i === b.length - 1,
+        onclick: () => { moveBeat(b, i, 1); s.dirty = true; renderMgrCard(); } }),
+      el("button", { type: "button", class: "btn-ghost sc-bt sc-rm", id: "scRemove_" + i, text: "×", title: "Remove", "aria-label": "Remove beat",
+        onclick: () => { b.splice(i, 1); s.dirty = true; renderMgrCard(); } }),
+    ]);
+  }
+
+  function beatEditor(s, b, i) {
+    const box = el("div", { class: "sc-beat sc-beat-" + b.type, id: "scBeat_" + i });
+    const kindLabel = { line: b.speaker ? "Dialogue" : "Narration", choice: "Choice", get: "Action · get", goto: "Action · goto", end: "End scene", raw: "Kept as written" }[b.type] || b.type;
+    box.appendChild(el("div", { class: "sc-bhead" }, [el("span", { class: "sc-bkind", text: String(i + 1).padStart(2, "0") + " · " + kindLabel }), beatTools(s, i)]));
+    const edit = () => { b.edited = true; s.dirty = true; };
+    if (b.type === "line") {
+      const cast = packsOf("character");
+      const known = b.speaker ? charBySpeaker(b.speaker) : null;
+      const spk = el("select", { id: "scSpeaker_" + i, class: "bc-input sc-speaker", onchange: (e) => {
+        const v = e.target.value;
+        if (v === "") b.speaker = "";
+        else { const ch = cast.find((c) => c.slug === v); b.speaker = ch ? (ch.name || ch.title) : v; }
+        edit(); renderMgrCard();
+      } }, [el("option", { value: "", text: "(Narration)", selected: !b.speaker })]
+        .concat(cast.map((c) => el("option", { value: c.slug, text: c.name || c.title, selected: !!known && known.slug === c.slug })))
+        .concat(b.speaker && !known ? [el("option", { value: b.speaker, text: b.speaker + " (not in Cast)", selected: true })] : []));
+      const top = el("div", { class: "sc-linerow" });
+      if (b.speaker) top.appendChild(el("span", { class: "sc-faceprev", title: (known ? known.name || known.title : b.speaker) + " · " + b.mood },
+        [faceImg(portraitUrl(known, b.mood), "sc-faceprev-img")]));
+      const fields = el("div", { class: "sc-linefields" }, [spk]);
+      if (b.speaker) {
+        const moods = Array.from(new Set(["idle"].concat(known ? moodFiles(known.slug).map((m) => m.mood) : [], known ? moodsSpoken(known) : [], BASE_MOODS, [b.mood])));
+        const msel = el("select", { id: "scMood_" + i, class: "bc-input sc-moodsel", title: "Mood", onchange: (e) => {
+          if (e.target.value === "__custom") { b.custom = true; renderMgrCard(); return; }
+          b.mood = e.target.value; b.custom = false; edit(); renderMgrCard();
+        } }, moods.filter(Boolean).map((m) => el("option", { value: m, text: m, selected: m === b.mood && !b.custom }))
+          .concat([el("option", { value: "__custom", text: "custom…", selected: !!b.custom })]));
+        fields.appendChild(msel);
+        if (b.custom) fields.appendChild(el("input", { id: "scMoodCustom_" + i, class: "bc-input sc-moodcustom", value: b.mood, maxlength: "32", placeholder: "mood",
+          onchange: (e) => { const v = e.target.value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, ""); if (v) b.mood = v; b.custom = false; edit(); renderMgrCard(); } }));
+      }
+      top.appendChild(fields);
+      box.appendChild(top);
+      box.appendChild(el("textarea", { id: "scText_" + i, class: "bc-input sc-text", rows: String(Math.max(2, b.lines.length)), spellcheck: "true",
+        placeholder: b.speaker ? "What they say (each line is one text box)" : "Narration (each line is one text box)",
+        oninput: (e) => { b.lines = e.target.value.replace(/\r/g, "").split("\n"); s.dirty = true; dirtyNote(); } }, [b.lines.join("\n")]));
+    } else if (b.type === "choice") {
+      box.appendChild(el("input", { id: "scLabel_" + i, class: "bc-input", value: b.label, maxlength: "120", spellcheck: "true", placeholder: "Choice label",
+        oninput: (e) => { b.label = e.target.value; edit(); dirtyNote(); } }));
+      box.appendChild(el("div", { class: "sc-target" }, [
+        el("select", { id: "scTType_" + i, class: "bc-input", onchange: (e) => { b.ttype = e.target.value; b.slug = ""; edit(); renderMgrCard(); } },
+          targetTypeOptions(b.ttype)),
+        b.ttype === "end"
+          ? el("span", { class: "bc-note sc-endnote", id: "scTEnd_" + i, text: END_NOTE })
+          : el("select", { id: "scTSlug_" + i, class: "bc-input", onchange: (e) => { b.slug = e.target.value; edit(); } }, targetOptions(b.ttype, b.slug)),
+      ]));
+    } else if (b.type === "get") {
+      box.appendChild(el("div", { class: "sc-target" }, [el("span", { class: "sc-kw", text: "get" }),
+        el("select", { id: "scGet_" + i, class: "bc-input", onchange: (e) => { b.slug = e.target.value; edit(); } },
+          [el("option", { value: "", text: "— pick an item —" })].concat(packsOf("evidence").map((p) => el("option", { value: p.slug, text: p.title + " · " + p.slug, selected: p.slug === b.slug })))
+            .concat(b.slug && !packsOf("evidence").some((p) => p.slug === b.slug) ? [el("option", { value: b.slug, text: b.slug, selected: true })] : []))]));
+    } else if (b.type === "goto") {
+      box.appendChild(el("div", { class: "sc-target" }, [el("span", { class: "sc-kw", text: "goto" }),
+        el("select", { id: "scGType_" + i, class: "bc-input", onchange: (e) => { b.ttype = e.target.value; b.slug = ""; edit(); renderMgrCard(); } },
+          targetTypeOptions(b.ttype)),
+        b.ttype === "end"
+          ? el("span", { class: "bc-note sc-endnote", id: "scGEnd_" + i, text: END_NOTE })
+          : el("select", { id: "scGSlug_" + i, class: "bc-input", onchange: (e) => { b.slug = e.target.value; edit(); } }, targetOptions(b.ttype, b.slug))]));
+    } else if (b.type === "end") {
+      box.appendChild(el("p", { class: "bc-note sc-endnote", text: "Ends the scene here. " + END_NOTE + " (written as " + String(b.orig || "end").trim() + ")" }));
+    } else {
+      box.appendChild(el("pre", { class: "sc-raw", text: (b.lines || []).join("\n") }));
+      box.appendChild(el("p", { class: "bc-note", text: "Kept exactly as written (cork pin / string line or other markup)." }));
+    }
+    return box;
+  }
+
+  function dirtyNote() {
+    const n = $("scSceneDirty");
+    if (n && SC.scene) n.textContent = SC.scene.dirty ? "unsaved changes" : "";
+    const c = $("scCharDirty");
+    if (c && SC.cast) c.textContent = SC.cast.dirty ? "unsaved changes" : "";
+  }
+
+  function addBeat(s, beat) {
+    s.beats.push(beat);
+    s.dirty = true;
+    renderMgrCard();
+    const last = $("scBeat_" + (s.beats.length - 1));
+    if (last) { last.scrollIntoView({ block: "nearest" }); const f = last.querySelector("textarea, input"); if (f) f.focus(); }
+  }
+
+  function renderSceneCard(card) {
+    const s = SC.scene;
+    const p = loaded().indexed.bySlug[s.slug];
+    if (!p) { SC.scene = null; card.appendChild(el("p", { class: "bc-empty", text: "Pick a scene." })); return; }
+    card.appendChild(el("div", { class: "bc-head bc-editing" }, [el("span", { class: "bc-kind" }, ["SCENE ", el("b", { text: s.slug })])]));
+    card.appendChild(row("Title", [el("input", { id: "scTitle", class: "bc-input", value: s.title, maxlength: "120", spellcheck: "true",
+      oninput: (e) => { s.title = e.target.value; s.dirty = true; dirtyNote(); } })]));
+
+    // background
+    const bg = el("div", { class: "bc-img sc-bg", id: "scBg" });
+    const art = H().artFor ? H().artFor("scene", Object.assign({}, p, { header: Object.assign({}, p.header, { background: s.background }) })) : null;
+    bg.appendChild(el("label", { class: "bc-label", text: "Background" + (s.background ? " · " + s.background : (art && art.found ? " · " + art.found : " · none")) }));
+    bg.appendChild(el("div", { class: "sc-bgrow" }, [
+      el("span", { class: "sc-bgprev" }, [art && art.url ? el("img", { src: art.url, alt: "", draggable: false }) : el("span", { class: "bm-pic-none", text: "no background" })]),
+      el("div", { class: "sc-portbtns" }, (() => {
+        const [file, up] = fileButton("scUploadBg", "Upload background…", async (f) => {
+          const path = await upload(f, "scenes");
+          if (path) { s.background = path; s.dirty = true; }
+          renderMgrCard();
+        }, "Goes in art/scenes/");
+        up.textContent = "Upload background…";
+        return [file, up,
+          el("button", { type: "button", class: "btn-ghost bc-wide", id: "scPickBg", text: SC.pick === "bg" ? "Close pictures" : "Pick picture…",
+            onclick: () => { SC.pick = SC.pick === "bg" ? "" : "bg"; renderMgrCard(); } }),
+          el("button", { type: "button", class: "btn-ghost bc-wide", id: "scClearBg", text: "Clear background", disabled: !s.background,
+            onclick: () => { s.background = ""; s.dirty = true; renderMgrCard(); } })];
+      })()),
+    ]));
+    if (SC.pick === "bg") bg.appendChild(pictureGrid(s.background, (path) => { s.background = path; s.dirty = true; SC.pick = ""; renderMgrCard(); }, /^art\/(scenes|rooms)\//i));
+    card.appendChild(bg);
+
+    if (s.ending === "lose") card.appendChild(el("p", { class: "bc-note", id: "scLose", text: "ending: lose (kept as written)." }));
+    else card.appendChild(checkRow("scEndingWin", s.ending === "win", "Ending: win (marks the case solved)", (on) => { s.ending = on ? "win" : ""; s.dirty = true; dirtyNote(); }));
+
+    card.appendChild(el("label", { class: "bc-label sc-beats-label", text: "Dialogue & beats" }));
+    const list = el("div", { class: "sc-beats", id: "scBeats" });
+    if (!s.beats.length) list.appendChild(el("p", { class: "bc-note", text: "Empty scene. Add a line, narration, choice or action." }));
+    s.beats.forEach((b, i) => list.appendChild(beatEditor(s, b, i)));
+    card.appendChild(list);
+    const lastBeat = s.beats[s.beats.length - 1];
+    const endsItself = lastBeat && (lastBeat.type === "choice" || lastBeat.type === "goto" || lastBeat.type === "end");
+    card.appendChild(el("p", { class: "bc-note sc-endhint", id: "scEndHint",
+      text: endsItself
+        ? "A scene also ends on its own: after its last line with no choice or goto, the next click returns to the room."
+        : "After the last line, the next click ends the scene and returns to the room. To end a conversation from a choice, pick “end · return to room” as its target, or add an End scene beat." }));
+    const firstChar = packsOf("character")[0];
+    card.appendChild(el("div", { class: "sc-add", id: "scAdd" }, [
+      el("button", { type: "button", class: "btn-ghost", id: "scAddLine", text: "+ Add line", onclick: () => {
+        const prev = [...s.beats].reverse().find((b) => b.type === "line" && b.speaker);
+        addBeat(s, { type: "line", speaker: prev ? prev.speaker : (firstChar ? firstChar.name || firstChar.title : ""), mood: prev ? prev.mood : "idle", lines: [""] });
+      } }),
+      el("button", { type: "button", class: "btn-ghost", id: "scAddNarr", text: "+ Add narration", onclick: () => addBeat(s, { type: "line", speaker: "", mood: "idle", lines: [""] }) }),
+      el("button", { type: "button", class: "btn-ghost", id: "scAddChoice", text: "+ Add choice", onclick: () => {
+        const rooms = packsOf("room");
+        addBeat(s, { type: "choice", label: "", ttype: "room", slug: rooms.some((r) => r.slug === B.slug) ? B.slug : (rooms[0] ? rooms[0].slug : "") });
+      } }),
+      el("button", { type: "button", class: "btn-ghost", id: "scAddAction", text: "+ Add action", onclick: () => addBeat(s, { type: "get", slug: "" }) }),
+      el("button", { type: "button", class: "btn-ghost", id: "scAddGoto", text: "+ Add goto", onclick: () => addBeat(s, { type: "goto", ttype: "room", slug: B.slug || "" }) }),
+      el("button", { type: "button", class: "btn-ghost", id: "scAddEnd", text: "+ End scene", title: "End scene / return to room", onclick: () => addBeat(s, { type: "end" }) }),
+    ]));
+
+    card.appendChild(el("div", { class: "bc-foot bm-foot sc-foot" }, [
+      el("button", { type: "button", class: "btn-start btn-sm", id: "scSaveScene", text: "Save Scene", onclick: () => saveScene() }),
+      el("span", { class: "bc-note sc-dirty", id: "scSceneDirty", text: s.dirty ? "unsaved changes" : "" }),
+    ]));
+    card.appendChild(scDeleteFoot("scene", s.slug, s.title));
+  }
+
+  async function saveScene() {
+    const s = SC.scene;
+    if (!s) return;
+    const title = String(s.title || "").trim();
+    if (!title) { status("The scene needs a title.", true); return; }
+    const noTarget = (b) => b.ttype !== "end" && !b.slug;
+    const bad = s.beats.find((b) => (b.type === "choice" && (!String(b.label || "").trim() || noTarget(b))) || (b.type === "get" && !b.slug) || (b.type === "goto" && noTarget(b)));
+    if (bad) { status("A choice or action is missing its label or target.", true); return; }
+    const doc = { slug: s.slug, sha: s.sha, title, background: s.background, body: serializeBeats(s.beats) };
+    if (s.ending !== "lose") doc.ending = s.ending;
+    await settle();
+    const res = await post("/api/build/scene", doc);
+    if (!res.ok) {
+      status("Couldn't save the scene: " + (res.error || "?"), true);
+      if (res.error === "changed on disk") { await H().reload(); scSelect("scenes", s.slug); }
+      return;
+    }
+    await H().reload();
+    scSelect("scenes", s.slug);
+    status("scene saved ✓ · Play plays it now");
+  }
+
+  function renderSCCard() {
+    const card = $("buildCard");
+    card.innerHTML = "";
+    card.hidden = false;
+    card.classList.add("sc-card");
+    if (SC.tab === "cast" && SC.cast && SC.cast.slug === SC.sel) renderCastCard(card);
+    else if (SC.tab === "scenes" && SC.scene && SC.scene.slug === SC.sel) renderSceneCard(card);
+    else card.appendChild(el("p", { class: "bc-empty", id: "scEmpty", text: SC.tab === "cast"
+      ? "Pick a character to edit its name, profile and portraits."
+      : "Pick a scene to edit its title, background and dialogue." }));
+    // editor body scrolls on its own; Save / Delete sit below it, never over the beats
+    const kids = Array.from(card.children);
+    const feet = kids.filter((k) => k.classList.contains("bm-foot"));
+    if (feet.length) {
+      const body = el("div", { class: "sc-cardbody" });
+      kids.filter((k) => !feet.includes(k)).forEach((k) => body.appendChild(k));
+      card.appendChild(body);
+      card.appendChild(el("div", { class: "sc-cardfoot" }, feet));
+    }
   }
 
   window.KDBuilder = {

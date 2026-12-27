@@ -54,6 +54,8 @@
       ended: null,
       notice: "",
       presenting: false,
+      // where the running scene goes back to when it ends: the room (or testimony) it was opened from
+      cameFrom: null,
     };
 
     function pack(slug) {
@@ -134,14 +136,43 @@
       return snapshot();
     }
 
+    /** Leave the scene: back to the room (or testimony) it was opened from, else the current / start room. */
+    function leaveScene() {
+      const back = state.cameFrom;
+      state.cameFrom = null;
+      if (back && back.type === "testimony" && pack(back.slug) && pack(back.slug).kind === "testimony") {
+        enterTestimony(back.slug);
+        return;
+      }
+      const rooms = [back && back.type === "room" ? back.slug : "", state.roomSlug];
+      for (const slug of rooms) {
+        if (slug && pack(slug) && pack(slug).kind === "room") { enterRoom(slug); return; }
+      }
+      const dest = parseStart(caseCard.start);
+      if (dest && dest.type === "room" && pack(dest.slug)) { enterRoom(dest.slug); return; }
+      const room = indexed.byKind.room[0];
+      if (room) enterRoom(room.slug);
+    }
+
+    function inScene() {
+      return !!(state.location && state.location.type === "scene");
+    }
+
     function showBeatAt(i) {
       const n = applyGetsFrom(i);
       state.beatIndex = n;
       state.choices = [];
       const beat = state.beats[n];
       if (!beat) {
+        // ran past the last beat with no goto / choice: the scene is over, back to the room
+        if (inScene() && state.ended !== "lose") { leaveScene(); return; }
         state.line = null;
-        const lastGoto = state.beats.findLast ? state.beats.findLast((b) => b.type === "goto") : null;
+        return;
+      }
+      if (beat.type === "end") {
+        if (state.ended !== "lose") { leaveScene(); return; }
+        state.beatIndex = n + 1;
+        showBeatAt(state.beatIndex);
         return;
       }
       if (beat.type === "line") {
@@ -164,6 +195,9 @@
     function enterScene(slug) {
       const scene = pack(slug);
       if (!scene || scene.kind !== "scene") throw new Error("no scene:" + slug);
+      const from = state.location;
+      if (from && (from.type === "room" || from.type === "testimony")) state.cameFrom = { type: from.type, slug: from.slug };
+      else if (!from || from.type !== "scene") state.cameFrom = null;
       state.location = { type: "scene", slug };
       state.sceneSlug = slug;
       state.say = null;
@@ -234,6 +268,10 @@
         collect(target.slug);
         return true;
       }
+      if (target.type === "end") {
+        if (inScene()) leaveScene();
+        return true;
+      }
       return false;
     }
 
@@ -260,6 +298,9 @@
       state.ended = null;
       state.statementIndex = 0;
       state.notice = "";
+      state.location = null;
+      state.cameFrom = null;
+      state.roomSlug = "";
       const dest = parseStart(caseCard.start);
       if (!dest || !jump(dest)) {
         const room = indexed.byKind.room[0];
@@ -279,13 +320,18 @@
       if (state.location && state.location.type === "testimony") return snapshot();
       if (state.choices.length) return snapshot();
       const beat = currentBeat();
-      if (!beat) return snapshot();
+      if (!beat) {
+        if (inScene() && state.ended !== "lose") leaveScene();
+        return snapshot();
+      }
       if (beat.type === "line") {
         const next = applyGetsFrom(state.beatIndex + 1);
         state.beatIndex = next;
         const upcoming = state.beats[next];
         if (!upcoming) {
+          // last line, nothing after it: the next click leaves the scene, back to the room
           state.choices = [];
+          if (state.ended !== "lose") leaveScene();
           return snapshot();
         }
         if (upcoming.type === "choices") {

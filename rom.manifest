@@ -1,7 +1,8 @@
 {
-  "title": "Investigate Studio",
+  "title": "clueSTUDIO",
   "sku": "smh.kd1",
   "id": "smh.kd1",
+  "category": "Studios",
   "profile": "desk",
   "width": 960,
   "height": 720,
