@@ -1594,7 +1594,7 @@
     const PADX = 14;
     const chromeH = 10 + tools + 8 + hint + 8 + 6 + FRAME * 2;
     const dockMin = 118;
-    const inspMin = scr.classList.contains("rw-rail-shut") ? 48 : Math.round(Math.max(390, Math.min(540, Wd * 0.31))); // Rosewood rail collapse gives the room the freed width
+    const inspMin = (scr.classList.contains("rw-rail-shut") || scr.clientWidth <= 560) ? 48 : Math.round(Math.max(390, Math.min(540, Wd * 0.31))); // Rosewood rail collapse gives the room the freed width
     const s = Math.max(0.25, Math.min((Wd - inspMin - PADX * 2 - FRAME * 2) / W, (Hd - sub - dockMin - chromeH) / HGT));
     const st = scr.style;
     st.setProperty("--kd-s", s.toFixed(5));

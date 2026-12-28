@@ -289,3 +289,85 @@ html[data-rw-framed="true"] [data-rw-standalone-header] { display: none !importa
 /* hosted: Play Test lives at the right end of the build strip (the host draws the window bar) */
 .build-sub .kd-playtest.rw-pt-inline { margin-left: auto; }
 .build-sub .kd-playtest.rw-pt-inline .kd-pt-menu { right: 0; }
+
+/* ---- Proof re-audit fixes (Dec 27, 2026) ---- */
+
+/* selected Action Type: quiet antique brass / bronze instead of a bright yellow slab */
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-seg-btn.is-on {
+  background: var(--dex-role-cta-bg, var(--rw-cta-bg)) !important;
+  color: var(--dex-role-cta-ink, var(--rw-cta-ink)) !important;
+  box-shadow: inset 0 0 0 1px var(--dex-role-cta-border, var(--rw-cta-border)), var(--dex-role-cta-inset, var(--rw-cta-inset)) !important;
+  text-shadow: none !important;
+}
+
+/* crisper field edges in the studio */
+:root {
+  --rw-field-edge: rgba(255,255,255,0.30);
+  --rw-field-edge-strong: rgba(223,180,96,0.62);
+}
+:root[data-kd-theme="light"] {
+  --rw-field-edge: rgba(110,94,70,0.52);
+  --rw-field-edge-strong: rgba(124,98,56,0.78);
+}
+:root[data-kd-theme] body:not(#kd-x) :is(.build-side, .build-mgr, .build-bar, #screenPicker) :is(input, textarea, select) {
+  border-color: var(--rw-field-edge) !important;
+}
+:root[data-kd-theme] body:not(#kd-x) :is(.build-side, .build-mgr, .build-bar, #screenPicker) :is(input, textarea, select):focus {
+  border-color: var(--rw-field-edge-strong) !important;
+}
+
+/* build toolbar wraps inside the stage column instead of spilling over the inspector rail */
+:root[data-kd-theme] body:not(#kd-x) .screen-play.is-building .build-tools {
+  flex-wrap: wrap; height: auto; min-height: 36px; row-gap: 6px; max-width: 100%;
+}
+:root[data-kd-theme] body:not(#kd-x) .screen-play.is-building .build-tools .bt-tool { max-width: 100%; }
+:root[data-kd-theme] body:not(#kd-x) .screen-play.is-building .build-hint {
+  flex-wrap: wrap; height: auto; min-height: 22px; row-gap: 2px; white-space: normal; overflow: visible;
+}
+:root[data-kd-theme] body:not(#kd-x) .screen-play.is-building .build-hint .bh-keys { flex: 0 1 auto; flex-wrap: wrap; row-gap: 2px; max-width: 100%; min-width: 0; overflow: visible; }
+:root[data-kd-theme] body:not(#kd-x) .screen-play.is-building .build-hint .bh-sel { max-width: 100%; white-space: normal; overflow: visible; }
+
+/* narrow windows: the inspector opens as a slide-over above a kept 48px rail column,
+   so the toggle stays anchored at the right edge and the room keeps its width */
+@media (max-width: 560px) {
+  .screen-play.is-building { position: relative; }
+  :root[data-kd-theme] body:not(#kd-x) .screen-play.is-building {
+    grid-template-columns: minmax(0, 1fr) 48px !important;
+  }
+  :root[data-kd-theme] body:not(#kd-x) .screen-play.is-building:not(.rw-rail-shut) .build-side {
+    position: absolute; z-index: 40;
+    top: 0; bottom: 0; right: 0;
+    width: 312px; max-width: 312px;
+    box-shadow: -18px 0 40px rgba(0,0,0,0.38) !important;
+  }
+  :root[data-kd-theme="light"] body:not(#kd-x) .screen-play.is-building:not(.rw-rail-shut) .build-side {
+    box-shadow: -14px 0 32px rgba(30,26,18,0.18) !important;
+  }
+  /* rooms dock: tiles shrink so + Add Room stays inside the window */
+  :root[data-kd-theme] body:not(#kd-x) .screen-play.is-building .bb-rooms { flex-wrap: wrap; max-width: 100%; }
+  :root[data-kd-theme] body:not(#kd-x) .screen-play.is-building :is(.bb-roomchip, .bb-addroom) {
+    width: min(calc(var(--kd-thumb-h, 62px) * 2.13), calc(50vw - 26px));
+  }
+  /* standalone title bar fits: let the drag spacer and title give way */
+  :root[data-kd-theme] body:not(#kd-x) .kd-bar.rw-win-bar { gap: 8px; padding-right: 8px; }
+  :root[data-kd-theme] body:not(#kd-x) .kd-bar.rw-win-bar .kd-drag { min-width: 0; }
+  :root[data-kd-theme] body:not(#kd-x) .kd-bar.rw-win-bar .kd-logo { min-width: 0; flex: 0 1 auto; }
+  :root[data-kd-theme] body:not(#kd-x) .kd-bar.rw-win-bar .kd-win:empty { display: none; }
+}
+
+/* short inspectors: when a zone is being edited, the zone list gives way and the whole
+   inspector scrolls, so Zone Name / Action Type are never buried under the sticky Done bar */
+:root[data-kd-theme] body:not(#kd-x) .screen-play.is-building .build-side:has(#buildCard .bc-editing) {
+  overflow-y: auto !important; overflow-x: hidden !important;
+}
+:root[data-kd-theme] body:not(#kd-x) .screen-play.is-building .build-side:has(#buildCard .bc-editing) .bs-zones { flex: none; }
+:root[data-kd-theme] body:not(#kd-x) .screen-play.is-building .build-side:has(#buildCard .bc-editing) .bz-list { max-height: calc(29px * 3 + 3px); }
+:root[data-kd-theme] body:not(#kd-x) .screen-play.is-building .build-side:has(#buildCard .bc-editing) .build-card {
+  flex: 1 0 auto; overflow: visible; min-height: min-content;
+}
+/* the Done / Delete bar sits at the end of the editor instead of floating over the fields */
+:root[data-kd-theme] body:not(#kd-x) .screen-play.is-building .build-side:has(#buildCard .bc-editing) .build-card .bc-foot { position: static; }
+/* keep the rail toggle anchored at the top right even when the inspector scrolls */
+:root[data-kd-theme] body:not(#kd-x) .screen-play.is-building:not(.rw-rail-shut) .build-side:has(#buildCard .bc-editing) > .rw-rail-head {
+  position: sticky; top: 0; z-index: 3; background: var(--rw-panel);
+}
