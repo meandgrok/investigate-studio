@@ -1580,6 +1580,7 @@
   }
 
   /** Size the map to the window: as big as fits beside the inspector, the dock takes what's left below. */
+  let layoutPass = false;
   function layout() {
     if (!B.on) return;
     const scr = $("screenPlay");
@@ -1604,6 +1605,11 @@
     st.setProperty("--kd-main-h", Math.ceil(HGT * s + chromeH) + "px");
     const dock = Hd - sub - Math.ceil(HGT * s + chromeH);
     st.setProperty("--kd-thumb-h", Math.round(Math.max(48, Math.min(100, dock - 72))) + "px");
+    if (!layoutPass && (($("buildTools").offsetHeight || 34) !== tools || ($("buildHint").offsetHeight || 22) !== hint)) {
+      // the toolbar and hint wrap once the stage column takes its new width: size again with the settled heights
+      layoutPass = true;
+      try { layout(); } finally { layoutPass = false; }
+    }
   }
 
   function renderAll() {

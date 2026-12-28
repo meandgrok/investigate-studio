@@ -371,3 +371,11 @@ html[data-rw-framed="true"] [data-rw-standalone-header] { display: none !importa
 :root[data-kd-theme] body:not(#kd-x) .screen-play.is-building:not(.rw-rail-shut) .build-side:has(#buildCard .bc-editing) > .rw-rail-head {
   position: sticky; top: 0; z-index: 3; background: var(--rw-panel);
 }
+
+/* narrow slide-over: Action Type becomes a 2x2 grid so "Inspect Clue" reads in full */
+@media (max-width: 560px) {
+  :root[data-kd-theme] body:not(#kd-x) .build-side .bc-seg { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  :root[data-kd-theme] body:not(#kd-x) .build-side .bc-seg-btn { white-space: normal; }
+  :root[data-kd-theme] body:not(#kd-x) .build-side .bc-seg-btn:nth-child(odd) { border-left: 0; }
+  :root[data-kd-theme] body:not(#kd-x) .build-side .bc-seg-btn:nth-child(n+3) { border-top: 1.5px solid var(--t-seg-rule); }
+}
