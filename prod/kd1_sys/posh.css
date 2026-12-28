@@ -1,0 +1,291 @@
+/* clueSTUDIO · Rosewood OS HIG posh pass (studio UI only).
+   The studio chrome (title bar, case files, build bars, tools, zone-inspector rail, studio panels)
+   wears Mira DSC --dex-role-* tokens. The investigation game itself (rooms, hotspots, cork board,
+   testimony, evidence, talk box, play bars) keeps its own look so it still feels like a game. */
+
+/* ---- token fallbacks: Orbital Obsidian ---- */
+:root {
+  --rw-bar: #13161D; --rw-bar-ink: #EFECE4; --rw-bar-edge: rgba(255,255,255,0.07);
+  --rw-beam: linear-gradient(90deg, #2B8F96, #DFB460);
+  --rw-panel: #11141B; --rw-app: #0E1015; --rw-field: #0B0D13;
+  --rw-field-edge: rgba(255,255,255,0.09); --rw-edge: rgba(255,255,255,0.07);
+  --rw-btn: #161922; --rw-btn-ink: #EFECE4; --rw-btn-edge: rgba(255,255,255,0.11); --rw-btn-hover: #1E2330;
+  --rw-select: rgba(223,180,96,0.13); --rw-select-ink: #EFECE4;
+  --rw-menu: #161A24; --rw-menu-ink: #EFECE4; --rw-menu-edge: rgba(255,255,255,0.11);
+  --rw-menu-hover: rgba(223,180,96,0.13); --rw-menu-sep: rgba(255,255,255,0.08);
+  --rw-cta-bg: linear-gradient(180deg, rgba(201,165,102,0.34) 0%, rgba(164,130,74,0.22) 100%);
+  --rw-cta-bg-hover: linear-gradient(180deg, rgba(201,165,102,0.44) 0%, rgba(164,130,74,0.30) 100%);
+  --rw-cta-border: rgba(220,184,118,0.56); --rw-cta-ink: #F5E6C8;
+  --rw-cta-inset: inset 0 1px 0 rgba(255,236,196,0.18);
+  --rw-toast: #161A24; --rw-toast-ink: #EFECE4; --rw-toast-edge: rgba(223,185,119,0.34);
+  --rw-toast-shadow: 0 16px 40px rgba(0,0,0,0.6);
+  --rw-tip: #161A24; --rw-tip-ink: #EFECE4; --rw-tip-edge: rgba(223,185,119,0.34);
+  --rw-mute: rgba(239,236,228,0.64);
+  --rw-brass: #DFB460;
+  --rw-font: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+}
+/* ---- token fallbacks: Solar Alabaster ---- */
+:root[data-kd-theme="light"] {
+  --rw-bar: #F2EDE2; --rw-bar-ink: #16191F; --rw-bar-edge: rgba(110,94,70,0.16);
+  --rw-beam: linear-gradient(90deg, #237C82, #9E7830);
+  --rw-panel: #F4F0E6; --rw-app: #FAF7F0; --rw-field: #FFFFFF;
+  --rw-field-edge: rgba(110,94,70,0.20); --rw-edge: rgba(110,94,70,0.15);
+  --rw-btn: #FFFFFF; --rw-btn-ink: #16191F; --rw-btn-edge: rgba(110,94,70,0.22); --rw-btn-hover: #F2EDE2;
+  --rw-select: rgba(158,120,48,0.13); --rw-select-ink: #16191F;
+  --rw-menu: #FAF7F0; --rw-menu-ink: #16191F; --rw-menu-edge: rgba(110,94,70,0.20);
+  --rw-menu-hover: rgba(158,120,48,0.11); --rw-menu-sep: rgba(110,94,70,0.14);
+  --rw-cta-bg: linear-gradient(180deg, #7C6238 0%, #6F5732 100%);
+  --rw-cta-bg-hover: linear-gradient(180deg, #735A34 0%, #664E2C 100%);
+  --rw-cta-border: rgba(74,56,28,0.55); --rw-cta-ink: #FAF6EE;
+  --rw-cta-inset: inset 0 1px 0 rgba(255,244,220,0.24);
+  --rw-toast: #FAF7F0; --rw-toast-ink: #16191F; --rw-toast-edge: rgba(124,98,56,0.32);
+  --rw-toast-shadow: 0 14px 34px rgba(30,26,18,0.16);
+  --rw-tip: #FAF7F0; --rw-tip-ink: #16191F; --rw-tip-edge: rgba(124,98,56,0.32);
+  --rw-mute: rgba(22,25,31,0.62);
+  --rw-brass: #7C6238;
+}
+/* live skin tokens win when posh.js has loaded them onto :root */
+:root[data-rw-tokens] {
+  --rw-bar: var(--dex-role-bar); --rw-bar-ink: var(--dex-role-bar-ink); --rw-bar-edge: var(--dex-role-bar-edge);
+  --rw-panel: var(--dex-role-panel); --rw-app: var(--dex-role-app); --rw-field: var(--dex-role-field);
+}
+
+/* ---- hosted: Rosewood OS draws the one window bar ---- */
+html[data-rosewood-hosted="true"] [data-rw-standalone-header],
+html[data-rw-framed="true"] [data-rw-standalone-header] { display: none !important; }
+
+/* ---- the single top bar ---- */
+:root[data-kd-theme] body:not(#kd-x) .kd-bar.rw-win-bar,
+:root[data-kd-theme] body:not(#kd-x) .kd-bar.rw-win-bar[data-skin] {
+  position: relative;
+  height: 44px; min-height: 44px; flex: 0 0 44px;
+  padding: 0 12px 0 10px;
+  background: var(--rw-bar);
+  color: var(--rw-bar-ink);
+  border-bottom: 1px solid var(--rw-bar-edge);
+  box-shadow: none;
+}
+.kd-bar.rw-win-bar::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px;
+  background: var(--dex-role-win-beam, var(--rw-beam)); pointer-events: none;
+}
+:root[data-kd-theme] body:not(#kd-x) .kd-bar.rw-win-bar .kd-logo,
+:root[data-kd-theme] body:not(#kd-x) .kd-bar.rw-win-bar[data-skin] .kd-logo {
+  display: inline-flex; align-items: center; gap: 10px;
+  color: var(--rw-bar-ink); font-family: var(--rw-font);
+}
+.rw-cart-img { width: 28px; height: 28px; display: block; border-radius: 5px; object-fit: contain; }
+:root[data-kd-theme="light"] .rw-cart-img.rw-cart-dark, :root:not([data-kd-theme="light"]) .rw-cart-img.rw-cart-light { display: none; }
+.rw-win-title {
+  font-family: var(--rw-font); font-size: 14px; font-weight: 600; letter-spacing: 0.01em;
+  color: var(--rw-bar-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.rw-win-title .rw-win-doc { font-weight: 400; opacity: 0.78; }
+
+/* Play Test: the studio's primary action, locked brass / bronze CTA */
+:root[data-kd-theme] body:not(#kd-x) :is(.kd-bar, .build-sub) .kd-playtest { display: inline-flex; align-items: stretch; }
+:root[data-kd-theme] body:not(#kd-x) :is(.kd-bar, .build-sub) .kd-playtest[hidden] { display: none; }
+:root[data-kd-theme] body:not(#kd-x) :is(.kd-bar, .build-sub) .kd-pt-main,
+:root[data-kd-theme] body:not(#kd-x) :is(.kd-bar, .build-sub) .kd-pt-more {
+  background: var(--dex-role-cta-bg, var(--rw-cta-bg)) !important;
+  color: var(--dex-role-cta-ink, var(--rw-cta-ink)) !important;
+  border: 1px solid var(--dex-role-cta-border, var(--rw-cta-border)) !important;
+  box-shadow: var(--dex-role-cta-inset, var(--rw-cta-inset)) !important;
+  font-family: var(--rw-font) !important; font-weight: 600 !important; letter-spacing: 0.01em !important;
+  text-shadow: none !important; height: 30px; text-transform: none !important;
+}
+:root[data-kd-theme] body:not(#kd-x) :is(.kd-bar, .build-sub) .kd-pt-main { border-radius: 9px 0 0 9px !important; padding: 0 14px !important; font-size: 13px !important; }
+:root[data-kd-theme] body:not(#kd-x) :is(.kd-bar, .build-sub) .kd-pt-more { border-radius: 0 9px 9px 0 !important; border-left: 0 !important; width: 30px; padding: 0 !important; }
+:root[data-kd-theme] body:not(#kd-x) :is(.kd-bar, .build-sub) .kd-pt-main:hover,
+:root[data-kd-theme] body:not(#kd-x) :is(.kd-bar, .build-sub) .kd-pt-more:hover { background: var(--dex-role-cta-bg-hover, var(--rw-cta-bg-hover)) !important; }
+
+/* menus */
+:root[data-kd-theme] body:not(#kd-x) .kd-pt-menu {
+  background: var(--rw-menu) !important; color: var(--rw-menu-ink) !important;
+  border: 1px solid var(--rw-toast-edge) !important; border-radius: 10px !important;
+  padding: 5px !important; box-shadow: var(--rw-toast-shadow) !important;
+}
+:root[data-kd-theme] body:not(#kd-x) .kd-pt-menu button {
+  min-height: 27px; font-family: var(--rw-font) !important; font-size: 12px !important;
+  color: var(--rw-menu-ink) !important; border-radius: 6px !important; background: transparent !important;
+}
+:root[data-kd-theme] body:not(#kd-x) .kd-pt-menu button small { color: var(--rw-mute) !important; }
+:root[data-kd-theme] body:not(#kd-x) .kd-pt-menu button:is(:hover, :focus-visible) { background: var(--rw-menu-hover) !important; color: var(--rw-menu-ink) !important; }
+
+/* ---- case files (studio front) ---- */
+:root[data-kd-theme] body:not(#kd-x) #screenPicker { background: var(--rw-app) !important; }
+:root[data-kd-theme] body:not(#kd-x) #screenPicker .title-fog { opacity: 0.35; }
+:root[data-kd-theme] body:not(#kd-x) #screenPicker .picker-card {
+  background: var(--rw-panel) !important; color: var(--rw-bar-ink) !important;
+  border: 1px solid var(--rw-btn-edge) !important; border-radius: 14px !important;
+  box-shadow: 0 24px 60px rgba(0,0,0,0.28) !important;
+  padding: 34px 40px 30px !important;
+}
+:root[data-kd-theme] body:not(#kd-x) #screenPicker .title-sku { color: var(--rw-brass) !important; letter-spacing: 0.22em; font-family: var(--rw-font) !important; }
+:root[data-kd-theme] body:not(#kd-x) #screenPicker .title-h { color: var(--rw-bar-ink) !important; font-family: var(--rw-font) !important; font-weight: 600 !important; letter-spacing: 0.16em !important; text-shadow: none !important; }
+:root[data-kd-theme] body:not(#kd-x) #screenPicker .title-sub { color: var(--rw-brass) !important; }
+:root[data-kd-theme] body:not(#kd-x) #screenPicker :is(.title-whisper, .title-hint) { color: var(--rw-mute) !important; }
+:root[data-kd-theme] body:not(#kd-x) #screenPicker .new-case-label { color: var(--rw-bar-ink) !important; }
+:root[data-kd-theme] body:not(#kd-x) #screenPicker .deck-list button,
+:root[data-kd-theme] body:not(#kd-x) #screenPicker .deck-list .deck-item {
+  background: var(--rw-btn) !important; color: var(--rw-btn-ink) !important;
+  border: 1px solid var(--rw-btn-edge) !important; border-radius: 9px !important;
+  box-shadow: none !important; font-family: var(--rw-font) !important; font-weight: 500 !important;
+}
+:root[data-kd-theme] body:not(#kd-x) #screenPicker .deck-list button:hover { background: var(--rw-btn-hover) !important; border-color: var(--rw-cta-border) !important; }
+:root[data-kd-theme] body:not(#kd-x) #screenPicker .btn-newcase,
+:root[data-kd-theme] body:not(#kd-x) #screenPicker #btnNewCaseMake {
+  background: var(--dex-role-cta-bg, var(--rw-cta-bg)) !important;
+  color: var(--dex-role-cta-ink, var(--rw-cta-ink)) !important;
+  border: 1px solid var(--dex-role-cta-border, var(--rw-cta-border)) !important;
+  box-shadow: var(--dex-role-cta-inset, var(--rw-cta-inset)) !important;
+  border-radius: 9px !important; font-family: var(--rw-font) !important; font-weight: 600 !important;
+  letter-spacing: 0.02em !important; text-shadow: none !important; text-transform: none !important;
+}
+:root[data-kd-theme] body:not(#kd-x) #screenPicker .btn-newcase:hover,
+:root[data-kd-theme] body:not(#kd-x) #screenPicker #btnNewCaseMake:hover { background: var(--dex-role-cta-bg-hover, var(--rw-cta-bg-hover)) !important; }
+:root[data-kd-theme] body:not(#kd-x) #screenPicker .new-case-input {
+  background: var(--rw-field) !important; color: var(--rw-bar-ink) !important;
+  border: 1px solid var(--rw-field-edge) !important; border-radius: 9px !important;
+}
+:root[data-kd-theme] body:not(#kd-x) #screenPicker #btnNewCaseCancel {
+  background: transparent !important; border: 1px solid transparent !important; color: var(--rw-mute) !important; box-shadow: none !important;
+}
+:root[data-kd-theme] body:not(#kd-x) #screenPicker #btnNewCaseCancel:hover { background: var(--rw-btn-hover) !important; color: var(--rw-bar-ink) !important; }
+
+/* ---- build mode: studio bars ---- */
+:root[data-kd-theme] body:not(#kd-x) .screen-play.is-building { background: var(--rw-app); }
+:root[data-kd-theme] body:not(#kd-x) .build-sub {
+  background: var(--rw-bar) !important; color: var(--rw-bar-ink) !important;
+  border-bottom: 1px solid var(--rw-bar-edge) !important; height: 40px;
+}
+:root[data-kd-theme] body:not(#kd-x) .build-sub .bsub-back {
+  background: transparent !important; border: 1px solid transparent !important; box-shadow: none !important;
+  color: var(--rw-bar-ink) !important; border-radius: 8px !important; font-family: var(--rw-font) !important; font-weight: 500 !important;
+}
+:root[data-kd-theme] body:not(#kd-x) .build-sub .bsub-back:hover { background: var(--rw-btn-hover) !important; }
+:root[data-kd-theme] body:not(#kd-x) .build-sub .kd-case { color: var(--rw-mute) !important; border-left: 1px solid var(--rw-bar-edge) !important; font-family: var(--rw-font) !important; font-style: normal !important; font-size: 13px !important; }
+:root[data-kd-theme] body:not(#kd-x) .build-sub .kd-case b { color: var(--rw-bar-ink) !important; font-weight: 600 !important; }
+
+:root[data-kd-theme] body:not(#kd-x) .screen-play.is-building .kd-stagecol { background: var(--rw-app) !important; }
+:root[data-kd-theme] body:not(#kd-x) .build-tools { gap: 4px !important; height: 36px; }
+:root[data-kd-theme] body:not(#kd-x) .bt-tool {
+  background: transparent !important; border: 1px solid transparent !important; box-shadow: none !important;
+  color: var(--rw-bar-ink) !important; border-radius: 8px !important;
+  font-family: var(--rw-font) !important; font-weight: 500 !important; font-size: 13px !important;
+  height: 30px; padding: 0 10px !important; text-shadow: none !important;
+}
+:root[data-kd-theme] body:not(#kd-x) .bt-tool:hover,
+:root[data-kd-theme] body:not(#kd-x) .bt-tool[aria-expanded="true"],
+:root[data-kd-theme] body:not(#kd-x) .bt-tool.is-on { background: var(--rw-btn-hover) !important; }
+:root[data-kd-theme] body:not(#kd-x) .build-hint { color: var(--rw-mute) !important; font-family: var(--rw-font) !important; }
+
+/* rooms dock */
+:root[data-kd-theme] body:not(#kd-x) .screen-play.is-building .build-bar {
+  background: var(--rw-panel) !important; border-top: 1px solid var(--rw-edge) !important; color: var(--rw-bar-ink) !important;
+}
+:root[data-kd-theme] body:not(#kd-x) .build-bar .bb-roomchip { border-radius: 8px !important; }
+:root[data-kd-theme] body:not(#kd-x) .build-bar .bb-addroom {
+  background: transparent !important; border: 1px dashed var(--rw-btn-edge) !important; color: var(--rw-mute) !important; border-radius: 10px !important; box-shadow: none !important;
+}
+:root[data-kd-theme] body:not(#kd-x) .build-bar .bb-addroom:hover { background: var(--rw-btn-hover) !important; color: var(--rw-bar-ink) !important; }
+:root[data-kd-theme] body:not(#kd-x) .build-bar .bb-status { color: var(--rw-mute) !important; font-family: var(--rw-font) !important; }
+
+/* ---- zone inspector rail ---- */
+:root[data-kd-theme] body:not(#kd-x) .screen-play.is-building .build-side {
+  position: relative;
+  background: var(--rw-panel) !important; color: var(--rw-bar-ink) !important;
+  border-left: 1px solid var(--rw-edge) !important; box-shadow: none !important;
+  padding: 10px 14px 12px !important;
+}
+.rw-rail-head { flex: none; display: flex; align-items: center; justify-content: flex-end; height: 32px; margin: 0 -8px 0 0; }
+.rw-ghost-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; padding: 0; border: 1px solid transparent; border-radius: 8px;
+  background: transparent; color: var(--rw-mute); cursor: pointer;
+}
+.rw-ghost-btn:hover, .rw-ghost-btn:focus-visible { background: var(--rw-btn-hover); color: var(--rw-bar-ink); outline: none; }
+.rw-ghost-btn svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.rw-rail-strip { display: none; }
+
+/* collapsed: crisp slim rail, toggle stays anchored at the right edge where it was clicked */
+:root[data-kd-theme] body:not(#kd-x) .screen-play.is-building.rw-rail-shut {
+  grid-template-columns: minmax(0, 1fr) 48px !important;
+}
+:root[data-kd-theme] body:not(#kd-x) .screen-play.is-building.rw-rail-shut .build-side {
+  padding: 10px 8px !important; align-items: center; gap: 10px !important;
+  background: var(--rw-panel) !important;
+}
+.screen-play.rw-rail-shut .build-side > :not(.rw-rail-head):not(.rw-rail-strip) { display: none !important; }
+.screen-play.rw-rail-shut .rw-rail-head { position: absolute; top: 10px; right: 6px; width: 32px; justify-content: flex-end; margin: 0; }
+:root[data-kd-theme] body:not(#kd-x) .screen-play.is-building.rw-rail-shut .build-side { padding-top: 50px !important; }
+.screen-play.rw-rail-shut .rw-rail-strip {
+  display: flex; flex-direction: column; align-items: center; gap: 10px; flex: 1 1 auto; min-height: 0;
+  color: var(--rw-mute);
+}
+.rw-rail-strip .rw-rail-word {
+  writing-mode: vertical-rl; transform: rotate(180deg);
+  font-family: var(--rw-font); font-size: 11px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase;
+  white-space: nowrap;
+}
+.rw-rail-strip .rw-rail-count {
+  min-width: 22px; height: 20px; padding: 0 5px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center;
+  font-family: var(--rw-font); font-size: 11px; font-weight: 600;
+  background: var(--rw-select); color: var(--rw-bar-ink);
+}
+
+/* inspector contents, quiet luxury */
+:root[data-kd-theme] body:not(#kd-x) .build-side .bz-head { border-bottom: 1px solid var(--rw-edge) !important; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bz-t { color: var(--rw-brass) !important; font-family: var(--rw-font) !important; font-weight: 600 !important; font-size: 12px !important; letter-spacing: 0.16em !important; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bz-c { color: var(--rw-mute) !important; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bz-row { color: var(--rw-bar-ink) !important; border-radius: 7px; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bz-row:hover:not(.is-sel) { background: var(--rw-btn-hover) !important; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bz-row.is-sel { background: var(--rw-select) !important; color: var(--rw-select-ink) !important; box-shadow: none !important; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bz-row.is-sel::before { background: var(--rw-brass) !important; width: 3px !important; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bz-ty { color: var(--rw-mute) !important; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .bz-row.is-sel .bz-ty { color: var(--rw-select-ink) !important; }
+:root[data-kd-theme] body:not(#kd-x) .build-side .build-card { background: transparent !important; color: var(--rw-bar-ink) !important; border-color: var(--rw-edge) !important; }
+:root[data-kd-theme] body:not(#kd-x) .build-side :is(input[type="text"], input:not([type]), textarea, select) {
+  background: var(--rw-field) !important; color: var(--rw-bar-ink) !important; border: 1px solid var(--rw-field-edge) !important; border-radius: 8px !important;
+}
+:root[data-kd-theme] body:not(#kd-x) .build-side .bc-label { color: var(--rw-mute) !important; }
+
+/* studio buttons inside inspector / manager / scenes panels */
+:root[data-kd-theme] body:not(#kd-x) :is(.build-side, .build-mgr, .build-bar) .btn-ghost {
+  background: var(--rw-btn) !important; color: var(--rw-btn-ink) !important;
+  border: 1px solid var(--rw-btn-edge) !important; border-radius: 8px !important; box-shadow: none !important;
+  font-family: var(--rw-font) !important;
+}
+:root[data-kd-theme] body:not(#kd-x) :is(.build-side, .build-mgr, .build-bar) .btn-ghost:hover { background: var(--rw-btn-hover) !important; }
+:root[data-kd-theme] body:not(#kd-x) :is(.build-side, .build-mgr) :is(.btn-start, .bc-primary, .btn-primary) {
+  background: var(--dex-role-cta-bg, var(--rw-cta-bg)) !important;
+  color: var(--dex-role-cta-ink, var(--rw-cta-ink)) !important;
+  border: 1px solid var(--dex-role-cta-border, var(--rw-cta-border)) !important;
+  box-shadow: var(--dex-role-cta-inset, var(--rw-cta-inset)) !important;
+  border-radius: 9px !important; text-shadow: none !important;
+}
+:root[data-kd-theme] body:not(#kd-x) .build-mgr { background: var(--rw-app) !important; color: var(--rw-bar-ink) !important; }
+
+/* ---- Rosewood tooltip (replaces browser title tooltips) ---- */
+.rw-tooltip {
+  position: fixed; z-index: 2147483000; max-width: 280px; padding: 6px 10px;
+  background: var(--rw-tip); color: var(--rw-tip-ink); border: 1px solid var(--rw-tip-edge);
+  border-radius: 8px; box-shadow: var(--rw-toast-shadow);
+  font: 500 12px/1.35 var(--rw-font); pointer-events: none; overflow-wrap: anywhere;
+}
+.rw-tooltip[hidden] { display: none; }
+
+/* ---- standalone toast (only when not seated on Rosewood OS) ---- */
+.rw-toast {
+  position: fixed; top: 54px; left: 50%; transform: translateX(-50%); z-index: 2147482000;
+  max-width: min(520px, calc(100vw - 32px)); padding: 9px 16px;
+  background: var(--rw-toast); color: var(--rw-toast-ink); border: 1px solid var(--rw-toast-edge);
+  border-radius: 10px; box-shadow: var(--rw-toast-shadow);
+  font: 500 13px/1.35 var(--rw-font); pointer-events: none;
+}
+.rw-toast[hidden] { display: none; }
+.rw-toast.is-bad { border-color: rgba(196, 32, 42, 0.55); }
+
+/* hosted: Play Test lives at the right end of the build strip (the host draws the window bar) */
+.build-sub .kd-playtest.rw-pt-inline { margin-left: auto; }
+.build-sub .kd-playtest.rw-pt-inline .kd-pt-menu { right: 0; }

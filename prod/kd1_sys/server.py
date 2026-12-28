@@ -75,6 +75,8 @@ STATIC = {
     "/builder.js": "builder.js",
     "/builder.css": "builder.css",
     "/studio.css": "studio.css",
+    "/posh.css": "posh.css",
+    "/posh.js": "posh.js",
     "/art-list": "art-list.html",
     "/art-list.html": "art-list.html",
 }
@@ -1276,6 +1278,16 @@ class Handler(BaseHTTPRequestHandler):
                 elif f.suffix == ".css":
                     mime = "text/css; charset=utf-8"
                 return self._bytes(200, raw, mime)
+            if path.startswith("/assets/"):
+                rel = path[len("/assets/"):]
+                parts = rel.split("/")
+                if any((not x) or x in (".", "..") or "\\" in x for x in parts):
+                    return self._json(404, {"ok": False, "error": "not here"})
+                f = HERE / "assets" / rel
+                if not f.is_file() or f.suffix.lower() not in (".png", ".svg"):
+                    return self._json(404, {"ok": False, "error": "not here"})
+                mime = "image/svg+xml" if f.suffix.lower() == ".svg" else "image/png"
+                return self._bytes(200, f.read_bytes(), mime, "max-age=86400")
             if path.startswith("/fonts/"):
                 name = path[len("/fonts/"):]
                 if "/" in name or "\\" in name or name.startswith("."):

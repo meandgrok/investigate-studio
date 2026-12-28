@@ -61,7 +61,7 @@
     barFor = code;
     let tag = document.getElementById("kd-skin-bar");
     if (!code) { if (tag) tag.remove(); document.querySelectorAll(".kd-bar").forEach((b) => b.removeAttribute("data-skin")); return; }
-    fetch(BASE + encodeURIComponent(code) + "/tokens.css", { cache: "no-store" })
+    fetch((SEATED ? BASE : LAUNCHER) + encodeURIComponent(code) + "/tokens.css", { cache: "no-store" })
       .then((r) => (r.ok ? r.text() : ""))
       .then((css) => {
         if (barFor !== code) return;
