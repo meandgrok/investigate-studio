@@ -1,4 +1,8 @@
-![Investigate Studio](header.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/banner/cluestudio-banner-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/banner/cluestudio-banner-light.png">
+  <img alt="clueSTUDIO: A studio for point-and-click mysteries and courtroom testimony." src="docs/banner/cluestudio-banner-light.png" width="100%">
+</picture>
 
 # Investigate Studio · smh.kd1
 
