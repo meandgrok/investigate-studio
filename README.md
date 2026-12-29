@@ -17,6 +17,12 @@ DATBOX makes and opens: the case card, rooms, scenes, characters, evidence,
 and testimony. Rooms are point-and-click places; scenes and testimony are the
 talking parts, in the style of Phoenix Wright cross-examinations.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/cluestudio-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/cluestudio-light.png">
+  <img alt="clueSTUDIO showing The Missing Meow, with a cat sleeping beside a red door in the detective office." src="docs/screenshots/cluestudio-light.png" width="100%">
+</picture>
+
 ## What works today
 
 - **CASE FILES** title screen listing the cases in `store/decks.yaml`.
